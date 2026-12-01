@@ -484,6 +484,23 @@ describe('uploader initiate handler', () => {
   describe('validate.failAction', () => {
     const mockErr = new Error('"redirect" is required')
 
+    test.each(['reference', 'submissionId'])('does not log the rejected %s or CRN', async (field) => {
+      const value = 'private-input-'.repeat(22000)
+      const payload = {
+        ...mockValidPayload,
+        metadata: { ...mockValidPayload.metadata, [field]: value }
+      }
+      const { error } = uploaderInitiateRoute.options.validate.payload.validate(payload)
+
+      expect(error?.details[0].type).toBe('string.max')
+      await expect(uploaderInitiateRoute.options.validate.failAction({ payload }, null, error)).rejects.toThrow()
+
+      const logs = JSON.stringify(mockLogger.error.mock.calls)
+      expect(mockLogger.error).toHaveBeenCalled()
+      expect(logs).not.toContain(value.slice(0, 256))
+      expect(logs).not.toContain(String(payload.metadata.crn))
+    })
+
     test('logs the validation error', async () => {
       await expect(
         uploaderInitiateRoute.options.validate.failAction(null, null, mockErr)
