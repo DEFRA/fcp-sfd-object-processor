@@ -62,20 +62,21 @@ export const businessIdentifierFields = {
     .example(schemaConsts.FRN_EXAMPLE)
 }
 
-// Shared field schemas for submission metadata.
-// submissionId and uosr are defined only here. The metadata response schema reuses
-// them, and docs/asyncapi/v1.yaml must carry the same submissionId type, format and
-// description (asserted in test/unit/constants/schemas.test.js).
+// Shared field schemas for submission metadata. The metadata response reuses
+// uosr but not submissionId, so it can return stored values over the limit.
+// submissionId in docs/asyncapi/v1.yaml must match the one here (asserted in
+// test/unit/constants/schemas.test.js).
 export const submissionFields = {
   submissionId: Joi.string()
+    .max(schemaConsts.SUBMISSION_ID_MAX_LENGTH)
     .required()
     .description(
-      'Submission identifier supplied by the calling service. Any non-empty string is accepted; ' +
-      'the format is not checked. On the callback, it and sbi must match the values sent at ' +
-      'initiate for the upload to keep its journey id. Sent unchanged to CRM in the document ' +
-      'upload event.'
+      'Submission identifier supplied by the calling service. Any non-empty string of at most ' +
+      `${schemaConsts.SUBMISSION_ID_MAX_LENGTH} characters; the format is not checked. ` +
+      'Sent unchanged to CRM in the document upload event.'
     )
     .messages({
+      'string.max': `submissionId must be at most ${schemaConsts.SUBMISSION_ID_MAX_LENGTH} characters`,
       'any.required': 'submissionId is required'
     })
     .example(schemaConsts.SUBMISSION_ID_EXAMPLE),
@@ -91,9 +92,11 @@ export const submissionFields = {
     .example(schemaConsts.TYPE_EXAMPLE),
 
   reference: Joi.string()
+    .max(schemaConsts.REFERENCE_MAX_LENGTH)
     .required()
-    .description('User-entered reference for the submission')
+    .description(`User-entered reference for the submission, at most ${schemaConsts.REFERENCE_MAX_LENGTH} characters`)
     .messages({
+      'string.max': `reference must be at most ${schemaConsts.REFERENCE_MAX_LENGTH} characters`,
       'any.required': 'reference is required'
     })
     .example(schemaConsts.REFERENCE_EXAMPLE),
