@@ -7,6 +7,7 @@ import { mockScanAndUploadResponse } from '../../../mocks/cdp-uploader.js'
 import * as metricsModule from '../../../../src/api/common/helpers/metrics.js'
 import * as validateCallbackModule from '../../../../src/api/v1/callback/validation/validate-callback-payload.js'
 import { resolveJourneyId } from '../../../../src/services/journey-correlation-service.js'
+import { callbackPayloadSchema } from '../../../../src/api/v1/callback/schema.js'
 
 const mockLogger = vi.hoisted(() => ({
   info: vi.fn(),
@@ -21,6 +22,9 @@ vi.mock('../../../../src/services/journey-correlation-service.js', () => ({
 }))
 vi.mock('../../../../src/logging/logger.js', () => ({
   createLogger: () => mockLogger
+}))
+vi.mock('../../../../src/messaging/outbound/audit/send-audit-event.js', () => ({
+  sendAuditEvent: vi.fn().mockResolvedValue()
 }))
 
 const { RESOLVED_ID } = vi.hoisted(() => ({ RESOLVED_ID: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }))
@@ -251,6 +255,54 @@ describe('uploadCallback validate.failAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resolveJourneyId.mockResolvedValue({ journeyId: RESOLVED_ID, source: 'generated' })
+  })
+
+  test.each(['reference', 'submissionId'])('does not log the rejected %s or CRN', async (field) => {
+    const value = 'private-input-'.repeat(22000)
+    const payload = {
+      ...mockScanAndUploadResponse,
+      metadata: { ...mockScanAndUploadResponse.metadata, [field]: value }
+    }
+    const { error } = callbackPayloadSchema.validate(payload, { abortEarly: false })
+    expect(error?.details[0].type).toBe('string.max')
+
+    await uploadCallback.options.validate.failAction(
+      { method: 'post', path: '/api/v1/callback', payload },
+      buildMockH(),
+      error
+    )
+
+    const logs = JSON.stringify(mockLogger.error.mock.calls)
+    expect(mockLogger.error).toHaveBeenCalled()
+    expect(logs).not.toContain(value.slice(0, 256))
+    expect(logs).not.toContain(String(payload.metadata.crn))
+  })
+
+  test('does not log a rejected filename or CRN', async () => {
+    const filename = 'private-filename-'.repeat(20)
+    const payload = {
+      ...mockScanAndUploadResponse,
+      form: {
+        ...mockScanAndUploadResponse.form,
+        'a-file-upload-field': {
+          ...mockScanAndUploadResponse.form['a-file-upload-field'],
+          filename
+        }
+      }
+    }
+    const { error } = callbackPayloadSchema.validate(payload, { abortEarly: false })
+    expect(error?.details.some(detail => detail.type === 'string.max')).toBe(true)
+
+    await uploadCallback.options.validate.failAction(
+      { method: 'post', path: '/api/v1/callback', payload },
+      buildMockH(),
+      error
+    )
+
+    const logs = JSON.stringify(mockLogger.error.mock.calls)
+    expect(mockLogger.error).toHaveBeenCalled()
+    expect(logs).not.toContain(filename.slice(0, 256))
+    expect(logs).not.toContain(String(payload.metadata.crn))
   })
 
   test('persists validation failure and returns 201 takeover response', async () => {
