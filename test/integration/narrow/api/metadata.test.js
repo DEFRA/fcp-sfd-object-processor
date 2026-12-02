@@ -145,6 +145,22 @@ describe('GET to the /api/v1/metadata/sbi route', () => {
   })
 
   describe('when there is valid data in the database', async () => {
+    test('returns an existing document whose submissionId exceeds the current input limit', async () => {
+      const submissionId = 's'.repeat(65)
+      await db.collection(collection).insertOne({
+        ...mockMetadataResponse[0],
+        metadata: { ...mockMetadataResponse[0].metadata, submissionId }
+      })
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/api/v1/metadata/sbi/${sbi}`
+      })
+
+      expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_OK)
+      expect(response.result.data[0].metadata.submissionId).toBe(submissionId)
+    })
+
     test('should return an array of metadata objects when one document found', async () => {
       await db.collection(collection).insertOne(mockMetadataResponse[0])
 

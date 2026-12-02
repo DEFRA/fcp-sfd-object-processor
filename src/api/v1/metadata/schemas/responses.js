@@ -51,9 +51,10 @@ const metadataSuccessSchema = Joi.object({
           .max(schemaConsts.FRN_MAX)
           .description('Firm Reference Number')
           .example(schemaConsts.FRN_EXAMPLE),
-        // Shared definitions. optional() keeps the response contract as it was:
-        // stored records are returned whether or not these fields are present.
-        submissionId: submissionFields.submissionId.optional(),
+        // Stored records can be longer than the input limit, so no maximum here.
+        submissionId: Joi.string()
+          .description('Submission identifier supplied by the calling service')
+          .example(schemaConsts.SUBMISSION_ID_EXAMPLE),
         uosr: submissionFields.uosr.optional(),
         type: Joi.string()
           .description('Name of the CRM queue the uploads should be tagged with')
