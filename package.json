@@ -39,11 +39,14 @@
     "@hapi/jwt": {
       "joi": "17.13.9"
     },
+    "hapi-swagger": {
+      "joi": "$joi"
+    },
     "hapi-pulse": {
       "joi": "17.13.9"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.9"
     }
   },
   "author": "Defra DDTS",
@@ -78,7 +81,7 @@
     "hapi-swagger": "17.3.2",
     "http-status-codes": "2.3.0",
     "https-proxy-agent": "9.1.0",
-    "joi": "17.13.9",
+    "joi": "18.3.2",
     "mongo-locks": "3.2.0",
     "mongodb": "7.9.1",
     "node-fetch": "3.3.2",
