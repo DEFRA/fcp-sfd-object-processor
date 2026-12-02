@@ -82,9 +82,10 @@ const generateOpenapi = async (outputPath = './docs/openapi/v1.json') => {
           },
           filename: {
             type: 'string',
-            description: 'Original name of the uploaded file',
+            description: `Original name of the uploaded file, at most ${schemaConsts.FILENAME_MAX_LENGTH} characters`,
             example: 'document.pdf',
-            minLength: 1
+            minLength: 1,
+            maxLength: schemaConsts.FILENAME_MAX_LENGTH
           },
           contentType: {
             type: 'string',
