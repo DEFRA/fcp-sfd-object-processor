@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { schemaConsts } from '../../../src/constants/schemas.js'
 import { submissionFields } from '../../../src/api/v1/schemas/uploader-common.js'
+import { buildDocumentUploadMessageBatch } from '../../../src/messaging/outbound/crm/doc-upload/build-document-upload-message-batch.js'
 
 const asyncApiPath = fileURLToPath(new URL('../../../docs/asyncapi/v1.yaml', import.meta.url))
 
@@ -55,7 +56,7 @@ describe('schemaConsts business identifier ranges', () => {
 
 // submissionId is defined once in Joi (submissionFields) and published by hand in
 // docs/asyncapi/v1.yaml, the event contract CRM and FDM validate against. These
-// tests fail if the two disagree on type, format, description or example.
+// tests fail if the two disagree on type, format, description, example or maximum.
 describe('submissionId matches the published event contract', () => {
   const contract = readAsyncApiSchema('submissionId')
   const joi = submissionFields.submissionId.describe()
@@ -79,5 +80,31 @@ describe('submissionId matches the published event contract', () => {
 
   test('has the same example as the Joi schema', () => {
     expect(contract.example).toBe(schemaConsts.SUBMISSION_ID_EXAMPLE)
+  })
+
+  test('has the same maximum length as the input schema', () => {
+    const maxRule = joi.rules.find(rule => rule.name === 'max')
+    expect(Number(contract.maxLength)).toBe(maxRule.args.limit)
+  })
+})
+
+describe('published document upload limits', () => {
+  test('filename maximum matches the event contract', () => {
+    expect(Number(readAsyncApiSchema('fileName').maxLength)).toBe(schemaConsts.FILENAME_MAX_LENGTH)
+  })
+
+  test('a maximum length reference produces a title within the event contract', () => {
+    const [message] = buildDocumentUploadMessageBatch([{
+      payload: {
+        metadata: {
+          reference: 'a'.repeat(schemaConsts.REFERENCE_MAX_LENGTH),
+          crn: schemaConsts.CRN_MAX
+        },
+        file: { fileId: schemaConsts.FILE_ID_EXAMPLE },
+        messaging: {}
+      }
+    }])
+
+    expect(message.data.crm.title.length).toBeLessThanOrEqual(Number(readAsyncApiSchema('title').maxLength))
   })
 })
