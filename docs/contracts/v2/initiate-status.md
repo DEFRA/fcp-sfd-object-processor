@@ -81,7 +81,7 @@ Valid:
 POST /api/v2/uploader/initiate
 {
   "submissionId": "550e8400-e29b-41d4-a716-446655440000",
-  "sbi": 999000001,
+  "sbi": 899000001,
   "crn": 9990000001,
   "reference": "GRANT-2026-0001",
   "service": "grants-ui",
@@ -102,7 +102,7 @@ Invalid ID:
 Same ID, other SBI:
 
 ```
-{ "submissionId": "550e8400-e29b-41d4-a716-446655440000", "sbi": 999000002, ... }
+{ "submissionId": "550e8400-e29b-41d4-a716-446655440000", "sbi": 899000002, ... }
 → 409 { "statusCode": 409, "error": "Conflict", "message": "submissionId is not valid for this sbi" }
 ```
 
