@@ -28,7 +28,7 @@ All values in the examples are made up.
 | `service` | string | yes | Must be `grants-ui`. v2 accepts no other value. |
 | `uosr` | string | **open** | Object storage reference. Whether it is set per upload or per application is open (FLS1-255 change 6). |
 | `type` | string | yes (proposed) | Document type, validated against the configured list. Until GrantsUI names its types, tests use one assumed type. **Open.** |
-| `redirect` | string | yes (proposed) | Relative URL starting with `/`; required by CDP Uploader as in v1. **Open**: confirm GrantsUI sends it. |
+| `redirect` | string | yes | Relative path matching the v1 rule `^\/(?!\/)[^\s]*$`: starts with a single `/`, so `//example.com` and absolute URLs are rejected, and contains no whitespace. Required by CDP Uploader. |
 | `frn` | integer | **open** | Not required in v2 unless GrantsUI confirms it has one for every application. |
 
 The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-supplied `journeyId` is rejected, as in v1.
@@ -224,7 +224,6 @@ Delivery failed (one file of several failed permanently):
 | `uosr` per upload or per application | FLS1-255 change 6 | open |
 | `type` required, and the document types | GrantsUI | open |
 | `frn` required in v2 | GrantsUI | open |
-| `redirect` required in v2 | GrantsUI | open |
 | Deduplication of a double initiate | GrantsUI | open |
 | Status of linked files of a reopened application | GrantsUI, CRM support | open |
 | Resubmission uses a new `submissionId` | FLS1-265 | open (assumed) |
