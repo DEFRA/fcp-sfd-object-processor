@@ -29,11 +29,11 @@ All values in the examples are made up.
 | `uosr` | string | **open** | Object storage reference. Whether it is set per upload or per application is open (FLS1-255 change 6). |
 | `type` | string | yes (proposed) | Document type, validated against the configured list. Until GrantsUI names its types, tests use one assumed type. **Open.** |
 | `redirect` | string | yes | Relative path matching the v1 rule `^\/(?!\/)[^\s]*$`: starts with a single `/`, so `//example.com` and absolute URLs are rejected, and contains no whitespace. Required by CDP Uploader. |
-| `frn` | integer | **open** | Not required in v2 unless GrantsUI confirms it has one for every application. |
+| `frn` | integer | yes (proposed) | Firm Reference Number (FRN), exactly 10 digits (1000000000 to 9999999999), as v1. CRM needs it because not all organisations have an SBI. **Open**: SFD proposal of 2026-12-10, to be agreed with GrantsUI through FLS1-261. |
 
 The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-supplied `journeyId` is rejected, as in v1.
 
-`v1` fields kept: `sbi`, `crn`, `redirect`, `type`. Fields changed: `submissionId` (UUID v4 only), `reference` (170 character limit), `service` (`grants-ui` only).
+`v1` fields kept: `sbi`, `crn`, `frn`, `redirect`, `type`. Fields changed: `submissionId` (UUID v4 only), `reference` (170 character limit), `service` (`grants-ui` only).
 
 ### Response
 
@@ -82,6 +82,7 @@ POST /api/v2/uploader/initiate
   "submissionId": "550e8400-e29b-41d4-a716-446655440000",
   "sbi": 899000001,
   "crn": 9990000001,
+  "frn": 9990000002,
   "reference": "GRANT-2026-0001",
   "service": "grants-ui",
   "type": "CS_Agreement_Evidence",
@@ -223,7 +224,7 @@ Delivery failed (one file of several failed permanently):
 |---|---|---|
 | `uosr` per upload or per application | FLS1-255 change 6 | open |
 | `type` required, and the document types | GrantsUI | open |
-| `frn` required in v2 | GrantsUI | open |
+| `frn` required in v2 | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-10) |
 | Deduplication of a double initiate | GrantsUI | open |
 | Status of linked files of a reopened application | GrantsUI, CRM support | open |
 | Resubmission uses a new `submissionId` | FLS1-265 | open (assumed) |
