@@ -31,6 +31,12 @@ Runtime code and both v1 integrations remain unchanged.
   [V2 Questions](https://eaflood.atlassian.net/wiki/spaces/SFD/pages/6653053889/V2+Questions)
   decision list.
 - `data.sourceSystem` is `grants-ui`.
+- Every event carries the application's FRN as `data.frn`, as received on
+  v2 initiate, where `frn` is required as in v1. CRM needs the FRN to find an
+  organisation without an SBI, such as a Firm of Agent record. See
+  [CRM instance Limits and Limitations](https://eaflood.atlassian.net/wiki/spaces/SFD/pages/6503074318/CRM+instance+Limits+and+Limitations#FRN).
+  CRM's inbound schema rejects unknown keys in `data`, so CRM must accept
+  `frn` before SFD sends it.
 - Do not add a `journeyId` field to the event or its `data`.
 
 An application with no documents is never submitted. GrantsUI does not
@@ -61,7 +67,7 @@ type, `GS_Water_Management_Claim_Evidence`, whatever order they are delivered
 in. `CS_Agreement_Evidence` is not sent.
 
 Both events describe files released for the same application. They have
-different file IDs and the same correlation ID, count, SBI, submitter's CRN,
+different file IDs and the same correlation ID, count, SBI, FRN, submitter's CRN,
 reference, and case type.
 
 ```json
@@ -75,6 +81,7 @@ reference, and case type.
   "data": {
     "crn": 9990000003,
     "sbi": 899000001,
+    "frn": 1100000001,
     "crm": {
       "caseType": "GS_Water_Management_Claim_Evidence",
       "title": "WM-2026-0042 - CRN 9990000003 - 09/12/2026"
@@ -104,6 +111,7 @@ reference, and case type.
   "data": {
     "crn": 9990000003,
     "sbi": 899000001,
+    "frn": 1100000001,
     "crm": {
       "caseType": "GS_Water_Management_Claim_Evidence",
       "title": "WM-2026-0042 - CRN 9990000003 - 09/12/2026"
