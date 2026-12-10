@@ -56,12 +56,11 @@ The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-
 | 200 | Upload session created. | |
 | 400 | Invalid body: `submissionId` not a UUID v4, `reference` empty or over 170 characters, `service` not `grants-ui`, missing or unknown field. Nothing is stored. | `submissionId must be a valid UUID v4` |
 | 401 / 403 | Missing, invalid or unauthorised token. | |
-| 409 | `submissionId` already exists for a **different SBI**. Nothing is stored. The message does not reveal the other SBI. | `submissionId is not valid for this sbi` |
-| 409 | The application is **already submitted**. No further uploads are accepted. | `application already submitted` |
+| 409 | `submissionId` already exists for a **different SBI**, or the application is **already submitted**. Nothing is stored. | `submissionId cannot be used for this request` |
 | 502 / 504 | CDP Uploader failed or timed out, as v1. | |
 | 503 | The upload session could not be saved, as v1. | |
 
-The two 409 cases are told apart by `message`. A stable machine-readable `code` field is **open** (GrantsUI).
+Both 409 cases return the same `message` and no machine-readable code, so a client cannot tell whether an ID belongs to another SBI or the application is submitted. The message never reveals the other SBI. Decision of 2026-12-08.
 
 ### Repeated requests
 
@@ -103,13 +102,13 @@ Same ID, other SBI:
 
 ```
 { "submissionId": "550e8400-e29b-41d4-a716-446655440000", "sbi": 899000002, ... }
-→ 409 { "statusCode": 409, "error": "Conflict", "message": "submissionId is not valid for this sbi" }
+→ 409 { "statusCode": 409, "error": "Conflict", "message": "submissionId cannot be used for this request" }
 ```
 
 Already submitted:
 
 ```
-→ 409 { "statusCode": 409, "error": "Conflict", "message": "application already submitted" }
+→ 409 { "statusCode": 409, "error": "Conflict", "message": "submissionId cannot be used for this request" }
 ```
 
 `service` other than `grants-ui`:
@@ -189,7 +188,6 @@ Held:
 | `type` required, and the document types | GrantsUI | open |
 | `frn` required in v2 | GrantsUI | open |
 | `redirect` required in v2 | GrantsUI | open |
-| Machine-readable `code` on 409 errors | GrantsUI | open |
 | Deduplication of a double initiate | GrantsUI | open |
 | Status of a file after submission; status of linked files | GrantsUI, CRM support | open |
 | Resubmission uses a new `submissionId` | FLS1-265 | open (assumed) |
