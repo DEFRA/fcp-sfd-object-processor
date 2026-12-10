@@ -134,10 +134,28 @@ Already submitted:
 | `pending` | `awaiting-callback` | Scan finished; SFD has not yet saved the callback. As v1. |
 | `failure` | `rejected-by-scanner` | At least one file was rejected (for example a virus or wrong type). `errors` lists each file. As v1. |
 | `failure` | `rejected-by-processor` | The callback failed validation in SFD. As v1. |
-| `failure` | `delivery-failed` | Publishing to CRM failed permanently. As v1. |
 | **`held`** | **`held`** | **New.** Every file is scanned clean and SFD has saved the callback with no failure. The file is kept and waiting for submission. Safe to submit. |
+| `success` | **`accepted`** | After submission. SFD holds the delivery message for every file and has not yet published all of them. |
+| `success` | **`published`** | After submission. SFD has published the document event for every file. |
+| `failure` | `delivery-failed` | After submission. Publishing at least one file failed permanently. |
 
-v1's `success` / `accepted` is not returned by v2 before submission.
+v2 does not return `success` / `accepted` before submission. Nothing is published before submission, so `accepted`, `published` and `delivery-failed` appear only after it.
+
+### Stages after submission
+
+A file moves `held` → `accepted` → `published`, or `held` → `accepted` → `delivery-failed`. `published` and `delivery-failed` are final: SFD does not retry once a failure is permanent, and a published file is never reported as failed. A submitted file is never reported `held` again.
+
+`published` is read from the file's `messaging.publishedAt`, which SFD sets when SNS accepts the document event. It does **not** confirm that CRM received the event or created a case; SFD cannot see what CRM does after publication. GrantsUI must not treat `published` as "case created".
+
+`delivery-failed` means the file's delivery failed permanently and `messaging.publishedAt` is not set. `errors` is `[{ "field": "delivery", "errorType": "permanent-failure" }]`. `errors` is `null` for `accepted` and `published`.
+
+One upload can hold several files and reports one stage. The worst file decides:
+
+1. `delivery-failed` if any file failed permanently and is not published.
+2. Otherwise `accepted` if any file is not yet published.
+3. Otherwise `published`.
+
+So `errors` carries the single `delivery` entry however many files failed, and `published` appears only when every file is published.
 
 ### When `held` appears
 
@@ -145,7 +163,7 @@ v1's `success` / `accepted` is not returned by v2 before submission.
 
 `errors` is `null` for `held`.
 
-**Open** (GrantsUI, CRM): what a file reports after submission (`success` / `accepted` is proposed), and whether linked files of a reopened application also report `held`.
+**Open** (GrantsUI, CRM): whether linked files of a reopened application also report `held`.
 
 ### Status codes and errors
 
@@ -180,6 +198,25 @@ Held:
 → 200 { "data": { "uploadStatus": "held", "stage": "held", "errors": null, ... } }
 ```
 
+Accepted (submitted, not yet published):
+
+```
+→ 200 { "data": { "uploadStatus": "success", "stage": "accepted", "errors": null, ... } }
+```
+
+Published (every file published; not a confirmation that CRM created a case):
+
+```
+→ 200 { "data": { "uploadStatus": "success", "stage": "published", "errors": null, ... } }
+```
+
+Delivery failed (one file of several failed permanently):
+
+```
+→ 200 { "data": { "uploadStatus": "failure", "stage": "delivery-failed",
+        "errors": [ { "field": "delivery", "errorType": "permanent-failure" } ], ... } }
+```
+
 ## Open items
 
 | Item | Owner | Decision |
@@ -189,5 +226,5 @@ Held:
 | `frn` required in v2 | GrantsUI | open |
 | `redirect` required in v2 | GrantsUI | open |
 | Deduplication of a double initiate | GrantsUI | open |
-| Status of a file after submission; status of linked files | GrantsUI, CRM support | open |
+| Status of linked files of a reopened application | GrantsUI, CRM support | open |
 | Resubmission uses a new `submissionId` | FLS1-265 | open (assumed) |
