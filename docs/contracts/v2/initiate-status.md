@@ -11,7 +11,7 @@ All values in the examples are made up.
 - Authentication: bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
 - Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). Messages never contain a CRN.
 - One application has one `submissionId` (UUID v4), sent on every initiate. An application has many uploads; each initiate creates one upload.
-- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference` or `crn` match between uploads of one application; each CRN is passed on as received.
+- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
 
 ## Initiate
 
@@ -65,7 +65,7 @@ Both 409 cases return the same `message` and no machine-readable code, so a clie
 ### Repeated requests
 
 - A repeat with the same `submissionId` and SBI, for an application that is not submitted, is normal: it is another upload of the same application. It returns `200` with a new `uploadId`. SFD does not deduplicate; an accidental double send creates two upload sessions. **Open**: whether GrantsUI needs deduplication.
-- A repeat with a different `reference` or `crn` is accepted (see common rules).
+- A repeat with a different `reference` or `crn` is accepted and stored as received (see common rules). A file's own CRN does not reach CRM.
 - An upload session is single use. A repeat never returns an earlier session.
 
 ### Reopened applications
