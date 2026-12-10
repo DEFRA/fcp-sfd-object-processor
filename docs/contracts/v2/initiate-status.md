@@ -67,10 +67,7 @@ Both 409 cases return the same `message` and no machine-readable code, so a clie
 - A repeat with the same `submissionId` and SBI, for an application that is not submitted, is normal: it is another upload of the same application. It returns `200` with a new `uploadId`. SFD does not deduplicate; an accidental double send creates two upload sessions. **Open**: whether GrantsUI needs deduplication.
 - A repeat with a different `reference` or `crn` is accepted and stored as received (see common rules). A file's own CRN does not reach CRM.
 - An upload session is single use. A repeat never returns an earlier session.
-
-### Reopened applications
-
-A returned application is resubmitted under a new `submissionId` and a new `reference`. Initiate treats it as an ordinary new application. Linking to the previous application (`previous submissionId`, `previousReferenceNumber`) happens through the reopening call (FLS1-262), not initiate. The old `submissionId` stays submitted and is rejected with `409`. **Open**: confirm with FLS1-265 and FLS1-261.
+- A `submissionId` that is already submitted is rejected with `409`.
 
 ### Examples
 
@@ -164,8 +161,6 @@ So `errors` carries the single `delivery` entry however many files failed, and `
 
 `errors` is `null` for `held`.
 
-**Open** (GrantsUI, CRM): whether linked files of a reopened application also report `held`.
-
 ### Status codes and errors
 
 | Code | When |
@@ -226,5 +221,3 @@ Delivery failed (one file of several failed permanently):
 | `type` required, and the document types | GrantsUI | open |
 | `frn` required in v2 | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-10) |
 | Deduplication of a double initiate | GrantsUI | open |
-| Status of linked files of a reopened application | GrantsUI, CRM support | open |
-| Resubmission uses a new `submissionId` | FLS1-265 | open (assumed) |
