@@ -103,7 +103,7 @@ This service supports **Microsoft Entra ID (Azure AD)** and optional **AWS Cogni
 docker compose up --build              # Build and start the local stack
 npm run docker:dev                     # Start the local stack
 npm run docker:dev:d                   # Start the local stack detached
-npm run docker:debug                   # Start with debug port 9229 exposed
+npm run docker:debug                   # Debug port published on 127.0.0.1:9242 only
 ```
 
 **Important:** The local stack includes MongoDB, Floci, Redis, and CDP Uploader. Floci provides AWS services at `http://floci:4566` inside containers.
@@ -305,8 +305,8 @@ Messages published to SNS follow **CloudEvents v1.0** specification. Contract de
 6. Add integration tests when the route touches MongoDB or upstream services
 
 ## Debugging
-- Debug port exposed: `9229`
-- Use `npm run start:debug` for break-on-start debugging
+- Debug port: `127.0.0.1:9242` on the host (container `9229`). Never bind the inspector to `0.0.0.0` on the host; `start:*:docker` scripts are container-only
+- Use `npm run start:debug` for native break-on-start debugging
 - Logger available via `createLogger()` from [src/logging/logger.js](../src/logging/logger.js)
 - Development logs default to `pino-pretty`. Production logs default to ECS format
 

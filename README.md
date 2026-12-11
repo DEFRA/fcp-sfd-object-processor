@@ -182,19 +182,21 @@ npm run docker:dev
 
 ### Debugging
 
-Start the service with the Node.js inspector exposed on port 9229:
+Start the service with the Node.js inspector published on `127.0.0.1:9242` (localhost only, the inspector has no authentication):
 
 ```
 npm run docker:debug
 ```
 
-Attach your IDE debugger to `localhost:9229`. For VS Code, a debug task is preconfigured in `.vscode/tasks.json`.
+Attach your IDE debugger to `localhost:9242` for Docker debugging, or `localhost:9229` when running `npm run start:debug` directly on the host. For VS Code, the Docker debug task is preconfigured in `.vscode/tasks.json`.
 
 For break-on-start debugging (pauses execution until a debugger attaches):
 
 ```
 npm run start:debug
 ```
+
+Never bind the inspector to `0.0.0.0` on the host. The `:docker` scripts are for containers only, where the port is published on localhost.
 
 ### Documentation
 
