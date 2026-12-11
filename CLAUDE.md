@@ -14,7 +14,7 @@ Data flow: CDP Uploader scans files → uploads to S3 → calls `/api/v1/callbac
 # Development (Docker-based, recommended)
 npm run docker:dev              # Start service with all dependencies
 npm run docker:dev:d            # Start detached
-npm run docker:debug            # Start with debug port (9229) exposed
+npm run docker:debug            # Start with debug port published on 127.0.0.1:9242 only
 
 # Testing
 npm run docker:test             # Lint + full test suite in Docker (CI-equivalent)

@@ -1,6 +1,8 @@
 services:
   fcp-sfd-object-processor:
-    command: npm run start:debug
+    command: npm run start:debug:docker
+    ports:
+      - "127.0.0.1:9242:9229"
     environment:
       # Optional multi-tenant Entra JSON env var for debugging
       AUTH_ENTRA_TENANTS: ${AUTH_ENTRA_TENANTS}

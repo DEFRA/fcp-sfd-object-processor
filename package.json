@@ -24,8 +24,10 @@
     "test:watch": "vitest watch",
     "lint": "npx eslint . --ext .js",
     "lint:fix": "npx eslint . --ext .js --fix",
-    "start:watch": "node --watch-path=./src --experimental-vm-modules --inspect=0.0.0.0 src/index.js",
-    "start:debug": "node --watch-path=./src --experimental-vm-modules --inspect-brk=0.0.0.0 src/index.js",
+    "start:watch": "node --watch-path=./src --experimental-vm-modules --inspect src/index.js",
+    "start:watch:docker": "node --watch-path=./src --experimental-vm-modules --inspect=0.0.0.0:9229 src/index.js",
+    "start:debug": "node --watch-path=./src --experimental-vm-modules --inspect-brk src/index.js",
+    "start:debug:docker": "node --watch-path=./src --experimental-vm-modules --inspect-brk=0.0.0.0:9229 src/index.js",
     "start": "node --experimental-vm-modules src/index.js",
     "check:synthetic-ids": "sfd-id-check --staged",
     "setup:husky": "node -e \"try { (await import('husky')).default() } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }\" --input-type module"
