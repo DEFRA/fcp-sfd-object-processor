@@ -188,7 +188,7 @@ Start the service with the Node.js inspector published on `127.0.0.1:9242` (loca
 npm run docker:debug
 ```
 
-Attach your IDE debugger to `localhost:9242`. For VS Code, a debug task is preconfigured in `.vscode/tasks.json`.
+Attach your IDE debugger to `localhost:9242` for Docker debugging, or `localhost:9229` when running `npm run start:debug` directly on the host. For VS Code, the Docker debug task is preconfigured in `.vscode/tasks.json`.
 
 For break-on-start debugging (pauses execution until a debugger attaches):
 

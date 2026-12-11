@@ -306,7 +306,7 @@ Messages published to SNS follow **CloudEvents v1.0** specification. Contract de
 
 ## Debugging
 - Debug port: `127.0.0.1:9242` on the host (container `9229`). Never bind the inspector to `0.0.0.0` on the host; `start:*:docker` scripts are container-only
-- Use `npm run start:debug` for break-on-start debugging
+- Use `npm run start:debug` for native break-on-start debugging
 - Logger available via `createLogger()` from [src/logging/logger.js](../src/logging/logger.js)
 - Development logs default to `pino-pretty`. Production logs default to ECS format
 
