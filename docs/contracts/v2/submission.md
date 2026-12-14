@@ -2,7 +2,7 @@
 
 **Status: DRAFT.** This document is part of the FLS1-255 contract work and defines a proposed contract only; no endpoint is built here. v1 does not change. Anything not agreed is marked **open**. Questions for GrantsUI and CRM support are raised only through FLS1-261 and recorded in its decision list in the SFD Confluence space.
 
-Part of the FLS1-255 contract work. This document defines the contract only; no v2 endpoint is built yet. v1 does not change. Deletion and reopening are defined separately (FLS1-262, FLS1-246, FLS1-265) and are referred to here only where initiate and status depend on them.
+Part of the FLS1-255 contract work. This document defines the contract only; no v2 endpoint is built yet. v1 does not change. File removal is covered by FLS1-259; this contract defines only how removal interacts with submission. Reopening or amendment is outside this contract's scope.
 
 All values in examples are made up.
 
