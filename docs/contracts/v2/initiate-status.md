@@ -28,7 +28,7 @@ All values in the examples are made up.
 | `service` | string | yes | Must be `grants-ui`. v2 accepts no other value. |
 | `uosr` | string | yes (assumption) | Object storage reference. Assumed to be set once per application and supplied consistently on every upload. SFD stores it with the file metadata and status data, and does not send it to CRM. **Assumption awaiting GrantsUI agreement (FLS1-261).** |
 | `type` | string | yes (proposed) | Document type, validated against the configured list. Until GrantsUI names its types, tests use one assumed type. **Open.** |
-| `redirect` | string | yes | Relative path matching the v1 rule `^\/(?!\/)[^\s]*$`: starts with a single `/`, so `//example.com` and absolute URLs are rejected, and contains no whitespace. Required by CDP Uploader. |
+| `redirect` | string | **yes, required** | Relative path matching the v1 rule `^\/(?!\/)[^\s]*$`: it must start with a single `/`, reject protocol-relative values such as `//example.com`, and contain no whitespace. Required by CDP Uploader. |
 | `frn` | integer | yes (proposed) | Firm Reference Number (FRN), exactly 10 digits, as v1. CRM needs it because not all organisations have an SBI. **Open**: SFD proposal of 2026-12-10, to be agreed with GrantsUI through FLS1-261. |
 
 The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-supplied `journeyId` is rejected, as in v1.
@@ -54,7 +54,7 @@ The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-
 | Code | When | Example `message` |
 |---|---|---|
 | 200 | Upload session created. | |
-| 400 | Invalid body: `submissionId` not a UUID v4, `reference` empty or over 170 characters, `service` not `grants-ui`, missing or unknown field. Nothing is stored. | `submissionId must be a valid UUID v4` |
+| 400 | Invalid body: `submissionId` not a UUID v4, `reference` empty or over 170 characters, `service` not `grants-ui`, `redirect` does not match `^\/(?!\/)[^\s]*$`, or a required or unknown field is present incorrectly. Nothing is stored. | `submissionId must be a valid UUID v4` |
 | 401 / 403 | Missing, invalid or unauthorised token. | |
 | 409 | `submissionId` already exists for a **different SBI**, or the application is **already submitted**. Nothing is stored. | `submissionId cannot be used for this request` |
 | 502 / 504 | CDP Uploader failed or timed out, as v1. | |
