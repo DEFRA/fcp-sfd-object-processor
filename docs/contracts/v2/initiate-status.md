@@ -26,10 +26,10 @@ All values in the examples are made up.
 | `crn` | integer | yes | 10 digits, as v1. The signed in user's CRN. |
 | `reference` | string | yes | Application reference number. 1 to 170 characters. Same on every upload. |
 | `service` | string | yes | Must be `grants-ui`. v2 accepts no other value. |
-| `uosr` | string | **open** | Object storage reference. Whether it is set per upload or per application is open (FLS1-255 change 6). |
+| `uosr` | string | yes (assumption) | Object storage reference. Assumed to be set once per application and supplied consistently on every upload. SFD stores it with the file metadata and status data, and does not send it to CRM. **Assumption awaiting GrantsUI agreement (FLS1-261).** |
 | `type` | string | yes (proposed) | Document type, validated against the configured list. Until GrantsUI names its types, tests use one assumed type. **Open.** |
 | `redirect` | string | yes | Relative path matching the v1 rule `^\/(?!\/)[^\s]*$`: starts with a single `/`, so `//example.com` and absolute URLs are rejected, and contains no whitespace. Required by CDP Uploader. |
-| `frn` | integer | yes (proposed) | Firm Reference Number (FRN), exactly 10 digits (1000000000 to 9999999999), as v1. CRM needs it because not all organisations have an SBI. **Open**: SFD proposal of 2026-12-10, to be agreed with GrantsUI through FLS1-261. |
+| `frn` | integer | yes (proposed) | Firm Reference Number (FRN), exactly 10 digits, as v1. CRM needs it because not all organisations have an SBI. **Open**: SFD proposal of 2026-12-10, to be agreed with GrantsUI through FLS1-261. |
 
 The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-supplied `journeyId` is rejected, as in v1.
 
@@ -82,6 +82,7 @@ POST /api/v2/uploader/initiate
   "frn": 9990000002,
   "reference": "GRANT-2026-0001",
   "service": "grants-ui",
+  "uosr": "800000001_submission-123",
   "type": "CS_Agreement_Evidence",
   "redirect": "/upload-complete"
 }
@@ -217,7 +218,7 @@ Delivery failed (one file of several failed permanently):
 
 | Item | Owner | Decision |
 |---|---|---|
-| `uosr` per upload or per application | FLS1-255 change 6 | open |
+| `uosr` set once per application | GrantsUI (FLS1-261) | assumption; agreement awaited |
 | `type` required, and the document types | GrantsUI | open |
 | `frn` required in v2 | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-10) |
 | Deduplication of a double initiate | GrantsUI | open |
