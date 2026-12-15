@@ -14,13 +14,13 @@ All values in the examples are made up. CRNs are test values. No example contain
 
 ## Common rules
 
-- **One SBI per application.** Initiate ties each `submissionId` to one SBI and rejects the same `submissionId` with another SBI ([initiate-status.md](initiate-status.md), `409`). Submission uses that saved SBI. If any file saved under the `submissionId` carries another SBI, SFD rejects the whole submission with `409` and releases nothing. The SBI check is not a filter. SFD does not release only the files that match.
-- **SBI in the path.** The submission request carries the SBI in its path, as removal does ([removal.md](removal.md)). SFD compares it with the SBI saved at initiate. A mismatch returns `409` and releases nothing. The path SBI is a check against the saved SBI, not a second source of it. It stops a wrong `submissionId` from releasing another business's files under the submitter's CRN. It gives no protection against the caller, which SFD trusts. **Open:** proposed by SFD on 2026-12-15, until GrantsUI agrees through FLS1-261.
+- **One SBI per application.** Initiate ties each `submissionId` to one SBI and rejects the same `submissionId` with another SBI ([initiate-status.md](initiate-status.md), `409`). Submission uses that saved SBI. If any file saved under the `submissionId` carries another SBI, SFD rejects the whole submission with `409` (standard message, no `code`) and releases nothing. The SBI check is not a filter. SFD does not release only the files that match.
+- **SBI in the path.** The submission request carries the SBI in its path, as removal does ([removal.md](removal.md)). SFD compares it with the SBI saved at initiate. If no application exists for the `submissionId` under the path SBI, SFD returns `404` and releases nothing. The `404` is the same whether the application is missing or belongs to another SBI, as in [removal.md](removal.md), so it does not reveal another business's application. The path SBI is a check against the saved SBI, not a second source of it. It stops a wrong `submissionId` from releasing another business's files under the submitter's CRN. It gives no protection against the caller, which SFD trusts. **Open:** proposed by SFD on 2026-12-15, until GrantsUI agrees through FLS1-261.
 - **Trust in the caller.** SFD authenticates the calling system, not the person. It trusts GrantsUI to send the CRN of the signed in user who submits and does not check that the CRN belongs to that person or business.
 - **The submitter's CRN.** The request CRN is the application's CRN. SFD sends it on every file released. SFD never takes it from an upload's CRN. CRM support confirm the submitter's CRN as the case contact, with the SBI as the organisation (decision of 2026-12-10).
 - **One decision at a time per application.** SFD decides submission, initiate and removal for one application one at a time. An upload session saved before submission commits takes part in the completeness check. An initiate that arrives while submission is in progress, or after it commits, receives `409` ([initiate-status.md](initiate-status.md)). Removal follows [File removal during submission](#file-removal-during-submission). **Open:** the rule for initiate and submission, for FLS1-257 and FLS1-258.
 - **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
-- **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }` (`src/api/v1/schemas/responses.js:6-42`). Validation errors also carry `validation` (`source`, `keys`). Each submission `409` also carries `code` (see [Status codes and errors](#status-codes-and-errors)). No message or code contains a CRN or SBI.
+- **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }` (`src/api/v1/schemas/responses.js:6-42`). Validation errors also carry `validation` (`source`, `keys`). The two retryable submission `409` responses also carry `code` (see [Status codes and errors](#status-codes-and-errors)). The SBI conflict `409` uses the response agreed for initiate: the standard message and no `code`. No message or code contains a CRN or SBI.
 - **Logs.** Logs may hold the SBI, `submissionId`, `journeyId` and file IDs. They use the ECS fields set in the [Tracing section of crm-event.md](crm-event.md#tracing): `event.reference` for the `journeyId` and `transaction.id` for the `correlationId`. The SBI is in the request path, so access logs hold it. A CRN is masked. A full CRN is never logged. File names are not logged.
 
 ## Submit
@@ -68,7 +68,7 @@ Two cases leave an upload with no record that SFD can join to its session, so th
 - saving a failure record fails. SFD logs the error and answers the callback with `201` (`src/api/v1/callback/validation/handle-validation-failure.js:23-27`, `src/api/v1/callback/index.js:66-70`);
 - the callback's `journeyId` cannot be resolved. SFD keys the record by a generated ID (`src/services/journey-correlation-service.js:64-68`).
 
-A session that never receives a file has no callback and so is not complete. **Open:** whether submission ignores an upload session that never received a file, for example one left by a repeated initiate (FLS1-261 lists this question against FLS1-257 and FLS1-258). Until agreed, such a session blocks submission.
+A session that never receives a file has no callback and so is not complete. **Open:** whether submission ignores an upload session that never received a file, for example one left by a repeated initiate (FLS1-261 lists this question against FLS1-257 and FLS1-258). Until agreed, such a session blocks submission. SFD offers GrantsUI a v2 endpoint to cancel an upload session that has received no file, so that a stray session can be cleared (V2 Questions, proposed by SFD on 2026-12-15).
 
 An upload with a file removed while its scan was pending has no saved callback. **Proposed:** it is not complete until its callback is saved, and then it is complete. The removed file stays deleted and is not released ([removal.md](removal.md)). Submission is refused until then. **Open:** whether such an upload counts as complete before its callback is saved.
 
@@ -135,21 +135,21 @@ The audit `accounts` is the only place the full CRN appears, as in v1. A repeat 
 | 200 | | First successful submission, or a repeat of it. | First request: every held file. Repeat: none. | | (no error) |
 | 400 | | Invalid path SBI, or invalid JSON or body: a field missing, unknown, of the wrong type or out of range. | None | After correcting the request. | `submissionId must be a valid UUID v4` |
 | 401 / 403 | | Missing, invalid or unauthorised token. | None | After correcting the token. | |
-| 404 | | SFD has no upload for this `submissionId`. | None | No. | `submissionId was not found` |
-| 409 | `SUBMISSION_ID_CONFLICT` | The path SBI is not the SBI saved at initiate, or files saved under the `submissionId` do not all carry that SBI. SFD logs the `submissionId`, SBIs and file IDs. | None | No. | `submissionId cannot be used for this request` |
+| 404 | | SFD has no upload for this `submissionId` under the path SBI. The response is the same when the `submissionId` belongs to another SBI. | None | No. | `submissionId was not found` |
+| 409 | | Files saved under the `submissionId` do not all carry the saved SBI. Initiate prevents this, so it indicates inconsistent data. SFD logs the `submissionId`, SBIs and file IDs. | None | No. | `submissionId cannot be used for this request` |
 | 409 | `REMOVAL_IN_PROGRESS` | A file of the application is being removed. | None | Yes, once the removal returns `200` (see [File removal during submission](#file-removal-during-submission)). | `A document is being removed` |
 | 409 | `UPLOADS_INCOMPLETE` | An upload of the application is not complete. | None | Yes, once every upload is complete. | `All uploads must be complete before submission` |
 | 422 | | The application has no file to release: every upload was rejected or its file removed. | None | No. | `No documents are available for submission` |
 | 500 / 503 | | SFD could not complete the database operation. No partial release is recorded. | None | Yes. | `Submission could not be completed` |
 
-`code` sits beside the v1 fields in the error body. The `SUBMISSION_ID_CONFLICT` code names no SBI and does not say whether another SBI is involved.
+`code` sits beside the v1 fields in the error body. The SBI conflict `409` carries no `code`, as agreed for initiate on 2026-12-08, because the caller cannot put it right by retrying.
 
 SFD makes the checks in this order and returns the response for the first that applies:
 
 1. authentication (`401` / `403`);
 2. request validation (`400`);
-3. no upload for the `submissionId` (`404`);
-4. a path SBI other than the saved SBI, or a file under the `submissionId` with another SBI (`409`, `SUBMISSION_ID_CONFLICT`);
+3. no upload for the `submissionId` under the path SBI (`404`, the same response when it belongs to another SBI);
+4. a file under the `submissionId` with another SBI (`409`, no `code`);
 5. already submitted (`200`, repeat response);
 6. a file being removed (`409`, `REMOVAL_IN_PROGRESS`);
 7. an upload not complete (`409`, `UPLOADS_INCOMPLETE`);
@@ -161,17 +161,14 @@ After any error response the application is not submitted. If a `500` or `503` h
 
 ## Repeated submission
 
-A successful submission is final for its `submissionId`.
+A successful submission is final for its `submissionId`. A repeat returns the data recorded by the first successful submission. It never creates an outbox entry, publishes a CRM event, sends an audit event or changes the submitter's CRN.
 
-- A repeat returns `200` with `alreadySubmitted: true` and the same `filesReleased` list as the first response.
-- A repeat creates no outbox entry, publishes no event and sends no audit event. Nothing is sent twice.
+- A repeat returns `200` with `alreadySubmitted: true` and the same `filesReleased` list as the first response. A retry after a lost response therefore receives the same answer as the first request.
 - A repeat with a different CRN changes nothing. The CRN recorded by the first successful request is the one on every released file.
 - If two requests arrive together, one records the submission. The other receives the repeat response.
 - After submission, initiate rejects a new upload for the `submissionId` with `409` ([initiate-status.md](initiate-status.md)), and removal refuses its files with `409` ([removal.md](removal.md)).
 
 A request that failed (any non-`200` response) does not count as a submission. The next request is treated as the first.
-
-**Open:** whether the repeat returns the original list (proposed) or an empty list. Either way the repeat releases nothing.
 
 ## Application with no documents
 
@@ -205,6 +202,17 @@ Removal is defined in [removal.md](removal.md): `DELETE /api/v2/sbi/{sbi}/submis
 
 Submission and removal decide on the same file state, one at a time per application. A file is either released or deleted, never both.
 
+### Shared file state
+
+Submission and removal read and change one state per file. SFD applies these rules:
+
+- Submission and removal decisions on the same application are made one at a time (see [Common rules](#common-rules)).
+- Before calling S3, removal durably marks the file removal pending (removal.md, Failed delete and retry, item 1). Submission cannot commit while any file of the application is removal pending.
+- Removal cannot complete after submission has committed. It returns `409` and the file is not deleted.
+- The caller does not resolve an ambiguous S3 delete. SFD's background reconciliation retries it, with bounded retries and backoff, and raises a support alert when they run out (removal.md, Failed delete and retry, items 3, 6 and 7).
+
+### Order of requests
+
 | Order | Submission | Removal |
 |---|---|---|
 | Removal confirmed (`200`) before submission | The file is not released and not in `filesReleased`. Other held files are released. If none remain, `422`. | `200`. |
@@ -217,7 +225,14 @@ Submission stays refused with `REMOVAL_IN_PROGRESS` until one of these happens:
 - **The removal returns `200`.** The file is deleted. GrantsUI removes it from the farmer's list and submits again. The other held files are released.
 - **SFD restores the file to `held`.** SFD does this when S3 confirms the object was not deleted, and the removal returns `503` (removal.md). The next submission releases the file.
 
-While the removal is unresolved, GrantsUI retries the removal, as removal.md allows for `503`. It does not retry the submission in a loop. A removal `503` does not tell GrantsUI which of the two outcomes applies, so GrantsUI submits again only after the removal returns `200`, or when the farmer chooses to submit again.
+The restore to `held` is decided under the same one at a time rule as submission. While the S3 outcome is ambiguous, the file stays removal pending and blocks submission (removal.md, Failed delete and retry, items 3 and 6). If the bounded retries run out, SFD raises a support alert and submission stays blocked until support resolves the file.
+
+GrantsUI needs no status call to learn the outcome. It retries the removal until the removal returns `200`. It does not retry the submission in a loop. A removal `503` keeps the file on the farmer's list (removal.md), so a submission made in the meantime gives an answer that matches that list:
+
+- `409` `REMOVAL_IN_PROGRESS` while the outcome is unresolved;
+- the file released, if SFD restored it to `held`.
+
+**Open:** what GrantsUI shows the farmer while support resolves a file after the retries run out.
 
 **Open:** agree this arbitration, the shared file state and what GrantsUI does while a removal is unresolved, with FLS1-259 and GrantsUI.
 
@@ -356,15 +371,16 @@ Each item is a question for the FLS1-261 decision list.
 | Question | Asked of | Draft position |
 |---|---|---|
 | Is `POST /api/v2/sbi/{sbi}/submissions`, with the response above, agreed? | GrantsUI | Proposed by SFD. |
-| Does a repeat return the original `filesReleased` list or an empty list? | GrantsUI | Original list, with `alreadySubmitted: true`. |
 | Are the error codes and messages agreed, including `404` and `422` for an application with no documents? | GrantsUI | As the table above. |
-| Are the `409` `code` values, which `409` responses are retryable, and the order of checks agreed? | GrantsUI | `SUBMISSION_ID_CONFLICT` (no retry), `REMOVAL_IN_PROGRESS` and `UPLOADS_INCOMPLETE` (retry), in the order above. |
+| Are the `code` values on the retryable `409` responses and the order of checks agreed? | GrantsUI | `REMOVAL_IN_PROGRESS` and `UPLOADS_INCOMPLETE`, in the order above. The SBI conflict `409` has no `code`, as for initiate. |
 | Does GrantsUI confirm that it never submits an application with no documents (delivery scope, story 1)? | GrantsUI | Required. SFD sends no CRM event for such an application. |
 | Does submission carry the SBI in its path, as removal does, checked against the SBI saved at initiate? | GrantsUI | Yes. Proposed by SFD on 2026-12-15. |
 | Are initiate and submission on one application decided one at a time, with `409` for an initiate during or after submission? | SFD (FLS1-257) and GrantsUI | Yes. |
-| Does submission ignore an upload session that never received a file, for example one left by a repeated initiate? | GrantsUI and SFD | Not ignored: such a session blocks submission. |
+| Does submission ignore an upload session that never received a file, for example one left by a repeated initiate? | GrantsUI and SFD | Not ignored: such a session blocks submission. GrantsUI clears it with a v2 endpoint to cancel a session with no file. |
+| Does GrantsUI want a v2 endpoint to cancel an upload session that has received no file? | GrantsUI | Yes. Proposed by SFD on 2026-12-15. Its contract is defined once agreed. |
 | Does an upload with a file removed while its scan was pending count as complete before its callback is saved? | SFD (FLS1-259) and GrantsUI | No. It is complete once its callback is saved. |
 | What v2 status does a file report if its callback arrives after submission? | SFD | Undecided. The file is held and never released. |
 | How long is a late file kept, given that story 4 covers unsubmitted applications only? | SFD | Undecided. |
 | Is one audit event per released file, with action `released` and the CRN only in `accounts`, agreed? | SFD | As [Audit](#audit). |
+| What does GrantsUI show the farmer while support resolves a removal after the retries run out? | GrantsUI and SFD (FLS1-259) | Submission stays blocked with `REMOVAL_IN_PROGRESS`. |
 | Is the arbitration between submission and removal agreed, including `409` while a file is being removed and what GrantsUI does while a removal is unresolved? | SFD (FLS1-259) and GrantsUI | As [File removal during submission](#file-removal-during-submission). |
