@@ -1,176 +1,202 @@
-# V2 document removal contract
+# v2 contract: remove a document before submission
 
-**Status:** Draft
+**Status: DRAFT.** Anything not agreed is marked **open**. Open questions for GrantsUI and CRM support are raised only through [FLS1-261](https://eaflood.atlassian.net/browse/FLS1-261) and recorded in its decision list ([V2 Questions](https://eaflood.atlassian.net/wiki/spaces/SFD/pages/6653053889/V2+Questions), Confluence, SFD space). <!-- sfd-id-check: allow - Confluence page ID, not a CRN -->
 
-This contract defines removal of a document before application submission. It does not implement or change an endpoint.
+Part of the [FLS1-255](https://eaflood.atlassian.net/browse/FLS1-255) contract work ([FLS1-259](https://eaflood.atlassian.net/browse/FLS1-259)). This document defines the contract only. No v2 endpoint is built here ([FLS1-246](https://eaflood.atlassian.net/browse/FLS1-246) builds it). v1 does not change. Reopening and resubmission are out of scope for this release (decision of 2026-12-02). Retention, including holds, is deferred and blocks no other story.
 
-Related work:
+Related contracts:
 
-- FLS1-257: initiate and status
-- FLS1-258: submission
-- FLS1-259: removal before submission
-- FLS1-260: CRM event
-- FLS1-261: open contract decisions
+- [initiate-status.md](initiate-status.md): v2 initiate and status (FLS1-257).
+- [submission.md](submission.md): submission, and how it and removal share one file state (FLS1-258).
+- [crm-event.md](crm-event.md): the CRM document event sent for each released file (FLS1-260).
 
-## Endpoint
+All values in the examples are made up.
+
+## Common rules
+
+- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
+- **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). No message contains a CRN or SBI.
+- **What GrantsUI does.**
+  - It sends the `submissionId` with the `fileId` on each removal. Agreed by GrantsUI (Ryan Hewitt) on 2026-12-08.
+  - It keeps a document on the farmer's list until SFD returns `200`. Agreed by GrantsUI (Ryan Hewitt) on 2026-12-08. CDP Uploader has no view or remove step, so it does not prevent this.
+- **One decision at a time.** SFD decides removal, submission and initiate for one application one at a time ([submission.md](submission.md#common-rules)). For one file, removal and submission never both succeed: the first one decided wins.
+- **Logs.** Logs may hold the SBI, `submissionId` and file IDs. A CRN in a log is masked. A full CRN is never logged. File names are not logged.
+
+## Remove a file
+
+**`DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}`** (agreed with GrantsUI). The SBI is in the path, as in submission, and the request has no body.
+
+### Request
+
+| Path parameter | Type | Required | Rule |
+|---|---|---|---|
+| `sbi` | integer | yes | The SBI of the application, in the v1 `sbi` range: 105000000 to 999999999 inclusive. <!-- sfd-id-check: allow - SBI range limits, not identifiers --> |
+| `submissionId` | string | yes | UUID v4 identifying the application. |
+| `fileId` | string | yes | UUID v4 identifying the document. |
 
 ```http
-DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}
+DELETE /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
 Authorization: Bearer {accessToken}
 ```
 
-### Parameters
+A value that breaks these rules returns `400`. A path with no SBI does not match the route and returns `404`.
 
-| Name | Location | Required | Rule |
-|---|---|---:|---|
-| `submissionId` | Path | Yes | UUID v4 for the application |
-| `fileId` | Path | Yes | UUID v4 for the document |
-| `sbi` | Path | Yes | Integer SBI for the selected business, from 105000000 to 999999999 inclusive <!-- sfd-id-check: allow - SBI boundary values, not identifiers --> |
-| bearer token | Header | Yes | GrantsUI client credentials accepted by SFD |
+### Which files can be removed
 
-SFD checks the file against the `submissionId`, `fileId` and `sbi` identifiers. The request must not identify or expose a different application.
+SFD matches the file on `fileId`, `submissionId` and SBI together. CDP Uploader delivers a clean file to the SFD bucket when the scan passes. SFD saves a file record, with its S3 reference, only when CDP Uploader's callback arrives, and the session SFD saved at initiate holds no `fileId`. The removal outcome for each stage in [initiate-status.md](initiate-status.md#status) is:
 
-A request with an invalid UUID or an SBI outside 105000000 to 999999999 inclusive is a bad request. <!-- sfd-id-check: allow - SBI boundary values, not identifiers -->
+| Stage | What SFD holds | Removal |
+|---|---|---|
+| `scanning`, `awaiting-callback` | No record of the file. | `404`. Nothing changes. The file can be removed once the stage is `held`. |
+| `rejected-by-scanner`, `rejected-by-processor` | A status record only. No file record and no S3 reference. | `404`. |
+| `held` | A file record and the object in S3. | Removal, as defined below. |
+| `accepted`, `published`, `delivery-failed` | A released file. | `409`. |
 
-## Success response
+### Response
 
-A successful or repeated successful delete returns `200 OK`:
+`200 OK`:
 
 ```json
 {
   "data": {
-    "submissionId": "550e8400-e29b-41d4-a716-446655440001",
-    "fileId": "550e8400-e29b-41d4-a716-446655440002",
+    "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+    "fileId": "123e4567-e89b-42d3-a456-426655440002",
     "deleted": true
   }
 }
 ```
 
-The success response confirms that SFD has:
+`200` confirms that:
 
-1. confirmed that the file belongs to the requested SBI and application;
-2. deleted or found already deleted the document object from S3; and
-3. marked the file as deleted so it cannot be included in submission or sent to CRM.
+1. the file belongs to the `submissionId` and SBI in the path;
+2. S3 has accepted SFD's delete request ([Failed delete and retry](#failed-delete-and-retry));
+3. SFD has saved the file as deleted, so submission will not release it and no CRM event will be sent for it.
 
-A confirmed deletion is the point at which GrantsUI removes the document from the farmer's list. GrantsUI has agreed to wait for SFD's successful `200 OK` response before removing the item.
+### Status codes and errors
 
-GrantsUI must keep the document in the farmer's list while the delete is pending or failed. It must remove the document only after receiving the success response above.
+| Code | When | Caller action | Example `message` |
+|---|---|---|---|
+| 200 | The file is deleted, or was already deleted (a repeat). | Take the file off the farmer's list. | (no error) |
+| 400 | `sbi`, `submissionId` or `fileId` is invalid. | Correct the request. | `fileId must be a valid UUID v4` |
+| 401 / 403 | Missing, invalid or unauthorised token. `403` means only that GrantsUI's credentials lack permission for this endpoint. SFD never uses it to show that an application exists. | Correct the token. | |
+| 404 | SFD has no file for this `submissionId`, `fileId` and SBI. The response is the same for a missing file, a file under another application or SBI, a file whose upload is pending and a rejected upload. | Keep the item on the farmer's list. Request removal only for a file whose status is `held`. | `fileId was not found` |
+| 409 | The application is submitted, or the file is accepted, published or delivery-failed. No `code`. | Do not retry. Keep the item on the farmer's list, as it has been submitted or sent to CRM. | `submissionId cannot be used for this request` |
+| 500 / 503 | SFD could not confirm the deletion. | Keep the file on the farmer's list and request removal again. | `Removal could not be completed` |
 
-## Repeated requests
+The `409` carries no `code` and uses the standard `message` agreed for the initiate `409` on 2026-12-08, because no retry can make it succeed. It does not say whether the file was submitted or sent.
 
-Deleting the same `submissionId`, `fileId` and SBI again is safe.
+### Order of checks
 
-- The first successful request removes the S3 object and confirms deletion.
-- If the caller retries after an ambiguous or timed-out successful request, SFD records the already-deleted state and returns the same `200` success response.
-- The repeated request must not create a second audit event or publish the deleted file.
-- A retry must have no effect on a different application or SBI.
+SFD makes the checks in this order and returns the response for the first that applies:
 
-## Checks
+1. authentication (`401` / `403`);
+2. request validation (`400`);
+3. no file for the `submissionId`, `fileId` and SBI that SFD holds (`404`);
+4. the file is already deleted (`200`, repeat response);
+5. the application is submitted, or the file is accepted, published or delivery-failed (`409`);
+6. delete the file, or continue a removal already pending (see [Failed delete and retry](#failed-delete-and-retry)).
 
-SFD refuses the delete when:
+Check 4 comes before check 5. A farmer whose `200` was lost, who then submits, still receives `200` when GrantsUI repeats the removal.
 
-- `submissionId` is not a UUID v4;
-- `fileId` is not a UUID v4;
-- `sbi` is missing or outside the accepted SBI range;
-- the file does not belong to the requested application;
-- the SBI does not match the SBI stored at initiate;
-- the application has been submitted; or
-- the file has been accepted or sent to CRM.
+### Repeated requests
 
-A file not found for the supplied `submissionId`, `fileId` and `sbi` combination returns `404` and is indistinguishable from a file that belongs to another application or SBI. The response must not reveal which condition applied or identify the other application. `403` is reserved for lack of permission to use the endpoint and does not reveal whether an application exists.
-
-A file that was submitted or sent to CRM is refused with `409 Conflict`. Repeated removal after a successful deletion is not a conflict.
-
-## Status codes and errors
-
-| Status | Meaning | Caller action |
-|---|---|---|
-| `200 OK` | Deleted or already deleted; safe for GrantsUI to remove the file from its list | Remove it from the displayed list |
-| `400 Bad Request` | Invalid `submissionId`, `fileId` or `sbi`, or an invalid path | Fix the request; do not retry unchanged |
-| `401 Unauthorized` | Bearer token is missing or invalid | Obtain a valid token and retry |
-| `403 Forbidden` | GrantsUI's credentials do not have permission for the removal endpoint | Do not retry unchanged; report the integration permission error |
-| `404 Not Found` | No matching file for this application and SBI | Do not reveal another application; stop for that item |
-| `409 Conflict` | The application is submitted, another submissionId/SBI rule prevents the delete, or the file is already sent | Do not retry. Keep the item on the farmer's list, as it has been submitted or sent to CRM. |
-| `503 Service Unavailable` | S3 or the object processor could not complete the delete | Keep the file on the farmer's list and retry safely |
-| `500 Internal Server Error` | Unexpected failure; deletion outcome is not confirmed | Keep the file on the farmer's list and retry safely |
-
-The standard V2 conflict response is:
-
-```json
-{
-  "statusCode": 409,
-  "error": "Conflict",
-  "message": "submissionId cannot be used for this request"
-}
-```
-
-It has no machine-readable `code`. The response must not say whether it is submitted or sent, and must not reveal the other SBI or application. `403` is used only for credential or endpoint permission; it is not used to reveal whether a particular application exists.
-
-For `503` and `500`, no success has been confirmed and the caller must treat the delete as not complete.
+- A repeat for a deleted file returns `200` and the same body. It creates no audit event and publishes nothing.
+- A repeat never affects another application or SBI.
+- A request for a file that is removal-pending continues the removal from item 2 below.
 
 ## Failed delete and retry
 
-A delete failure is retryable only when SFD has not confirmed success.
+A removal is retryable until SFD has confirmed it. The caller never resolves an ambiguous S3 outcome. SFD does.
 
-Before calling S3, SFD must durably set a removal-pending state for the file and serialize it with submission. Submission is refused with `409 Conflict` if any file for the application is removal-pending or its delete outcome is unresolved. GrantsUI must stop submission and allow the user to retry or finish the removal.
+1. Before calling S3, SFD durably marks the file removal-pending. Submission is refused with `409` `REMOVAL_IN_PROGRESS` while any file of the application is removal-pending ([submission.md](submission.md#file-removal-during-submission)).
+2. SFD sends S3 a `DeleteObject` request. The bucket is not versioned (SFD checked the service's resources in the CDP portal on 2026-12-15), so a success response means the object is no longer in the bucket, whether or not it existed. No separate check is needed. SFD goes to item 8.
+3. If S3 refuses the request with a `4xx` error, such as `AccessDenied`, the delete did not happen. SFD restores the file to `held` and returns `503`. If S3 returns a `5xx` error or the request times out, the outcome is unknown. SFD returns `503` and the file stays removal-pending, so submission stays refused.
+4. If SFD has confirmed the deletion but cannot save the deleted state, it returns `503` and the file stays removal-pending.
+5. A later request for the file, from GrantsUI or from item 6, repeats from item 2. Every step is safe to repeat.
+6. SFD retries unconfirmed removals itself, in the background, with bounded retries and backoff. It does not wait for GrantsUI.
+7. When the retries run out, SFD raises a support alert with the SBI, `submissionId` and file ID. The file stays removal-pending and excluded from submission. SFD does not discard or publish it.
+8. SFD returns `200` only after the deleted state is saved.
+9. Once the removal has succeeded, every later request for the file returns `200` (item 4 in [Order of checks](#order-of-checks)).
 
-SFD must reconcile S3 deletion and persist the deleted state safely:
-
-1. Before calling S3, SFD durably excludes the file from submission and creates an auditable removal-pending state. This state remains in force until the S3 outcome is reconciled.
-2. If S3 confirms that the object was not deleted or a confirmed non-deletion is reconciled, SFD restores submission eligibility and reports a retryable `503` for the operational failure.
-3. If S3 deletion fails or times out without a confirmed non-deletion, SFD returns `503` and retains the removal-pending state. A retry reconciles the outcome; it does not restore the file to submission eligibility while reconciliation is incomplete.
-4. If S3 reports that the object is absent, SFD completes the tombstone because the object cannot be published or retrieved.
-5. If S3 was deleted but SFD cannot persist the completed tombstone, SFD returns `500` or `503`, retains the removal-pending state and an auditable retry state, and retries tombstone completion.
-6. A background SFD reconciliation process automatically retries incomplete deletes and tombstones. Retry attempts are bounded and use backoff.
-7. When bounded retries are exhausted, SFD raises a support alert with the application, SBI and file identifiers. It does not discard or publish the file while reconciliation remains unresolved.
-8. A successful `200` is returned only after the completed deleted state is durably persisted.
-9. Once the request succeeds, every later retry with the same identifiers returns `200` because the delete is idempotent.
-
-The removal-pending state and completed tombstone must prevent the outbox publisher and submission endpoint from publishing or returning a deleted or potentially deleted file. Submission must not restore a removal-pending file.
-
-The S3 deletion and MongoDB state update must not allow a retry to publish a removed file.
-
-## Submission and sent-file rules
-
-Removal is allowed before submission only while the file is held and not sent.
-
-- `held`: the file may be removed.
-- `accepted`: submission has started; removal is refused.
-- `published`: SFD passed the file to the event system; removal is refused.
-- `delivery-failed`: delivery to CRM could not complete; removal remains refused after submission.
-
-The delete endpoint and submission endpoint must serialize their decisions. If submission wins, delete returns `409`. If delete wins, submission does not include the deleted file. The exact submission and late-scan behaviour is defined in FLS1-258.
+A removal-pending or deleted file is never released by submission and never published. Removal cannot complete after submission has committed: it returns `409` and nothing is deleted.
 
 ## Download links
 
-A removed file gets no new download link. If the blob endpoint is asked for a removed file, it returns `404 Not Found`.
+SFD issues no new download link for a file from the moment it is marked removal-pending. The blob route serves both v1 and v2 files. v1 files can't be removed, so they behave exactly as before. For a removed v2 file the route returns `404` instead of a link to a missing object.
 
-A presigned URL already given to a caller remains usable until it expires or the S3 object is deleted. SFD does not claim that S3 object deletion revokes an already issued browser or application link immediately.
+A link already given out works until it expires or the object is deleted. Deleting the object ends it. Expiry is set by `S3_PRESIGNED_URL_EXPIRY_SECONDS`, 300 seconds by default.
+
+## The deleted file record
+
+SFD keeps the file record after deletion, so that a repeat returns `200` and a repeated callback cannot add the file again. The `file.fileId` index is unique. A callback for a removed file can only be a duplicate, because removal is refused until the first callback is saved. SFD keeps the file deleted and creates nothing.
+
+The record keeps `fileId`, `submissionId`, the SBI, the removal state and the time of deletion. The record SFD saved from the callback also holds the file name and the uploader's CRN, and they stay until the retention rules (FLS1-255) decide otherwise.
 
 ## Retention and holds
 
-Retention periods and held-file expiry are deferred under FLS1-255 and block no removal story. No retention or hold behaviour is defined by this draft.
+Retention periods, expiry and holds are deferred under FLS1-255 and block no story. This contract defines no retention behaviour. Removal is allowed until submission and refused after, so a hold does not apply to it in this release.
 
 ## Audit and logging
 
-A successful delete should produce an audit event for `document` with action `deleted` and the file ID.
+A successful removal must produce one audit event (FLS1-246, step 7):
 
-Logs and audit events may contain the SBI and file ID. A CRN must be masked or omitted.
+- `entities`: one entry with `entity` `document`, `action` `deleted` and `entityid` the file ID;
+- `accounts`: the SBI only. The event carries no CRN;
+- `status`: `success`.
 
-No log or response may include file details, application details or PII belonging to a different SBI or application.
+A refused removal (`404` or `409`) and a failed removal (`500` or `503`) each produce one audit event per request, built like the existing failure events in [audit-events.md](../../audit-events.md): `entity` `document`, `action` `failed`, `entityid` the file ID, `status` `failure`, `accounts` the SBI only, and `details.reason` naming the cause. A repeat removal that returns `200` produces no event.
 
-## Open decisions
+## Worked examples
 
-- **Response shape:** This draft proposes `200` with `data.deleted: true`. GrantsUI and SFD must agree the shape before implementation. Status: open.
-- **Retention/holds:** owner and expiry rules remain deferred. Status: open.
+All examples use the application `550e8400-e29b-41d4-a716-446655440000`, tied at initiate to SBI `899000001`. The file `123e4567-e89b-42d3-a456-426655440002` (`field-map.png`) is `held`.
 
-## Virus-check states
+### 1. Remove a held file
 
-A removal request may be made while a file is waiting for a virus check or after the virus check has failed.
+```
+DELETE /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
+→ 200 { "data": { "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                  "fileId": "123e4567-e89b-42d3-a456-426655440002", "deleted": true } }
+```
 
-- **Pending virus check:** SFD sets removal-pending immediately. If the CDP callback arrives after deletion starts, SFD must leave the file deleted and must not create an outbox entry or make it downloadable. When S3 confirms that no object exists or the deletion is reconciled, SFD completes the tombstone and returns `200`.
-- **Virus-check failed:** SFD may complete deletion even if no clean S3 object exists. SFD records the tombstone and returns `200`; it must not publish or return a presigned URL.
-- **Virus-check complete and clean:** normal removal applies while the file remains `held`.
-- **Accepted, published or delivery-failed:** removal is refused with `409`; virus state does not change the submitted-file rule.
+GrantsUI takes the file off the list. Submission now releases the other held files only.
 
-A late callback for a removed or removal-pending file must not restore it or cancel an unrelated successful submission.
+### 2. The response was lost
+
+The request in example 1 succeeded but GrantsUI never received `200`. It kept the file on the list, the farmer submitted, and GrantsUI repeats the removal.
+
+```
+DELETE /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
+→ 200 (same body as example 1)
+```
+
+Check 4 comes before check 5, so the repeat is not a `409`. It creates no audit event.
+
+### 3. Another application or SBI
+
+```
+DELETE /api/v2/sbi/899000002/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
+→ 404 { "statusCode": 404, "error": "Not Found", "message": "fileId was not found" }
+```
+
+The response is the same as for a file that does not exist. Nothing about the other application is shown.
+
+### 4. After submission
+
+The file was released and is `accepted`.
+
+```
+DELETE /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
+→ 409 { "statusCode": 409, "error": "Conflict",
+        "message": "submissionId cannot be used for this request" }
+```
+
+Nothing is deleted. GrantsUI keeps the file on the list.
+
+### 5. S3 unavailable
+
+```
+DELETE /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/files/123e4567-e89b-42d3-a456-426655440002
+→ 503 { "statusCode": 503, "error": "Service Unavailable", "message": "Removal could not be completed" }
+```
+
+The file stays on the list and is removal-pending, so submission returns `409` `REMOVAL_IN_PROGRESS`. SFD retries in the background and GrantsUI requests removal again.
