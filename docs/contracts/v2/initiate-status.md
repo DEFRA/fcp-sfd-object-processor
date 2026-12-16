@@ -44,7 +44,7 @@ The body is flat (no `metadata` wrapper). Unknown fields are rejected. A client-
   "data": {
     "uploadId": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
     "uploadUrl": "https://cdp-uploader.test.cdp-int.defra.cloud/upload-and-scan/9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
-    "statusUrl": "/api/v2/uploader/status/9fcaabe5-77ec-44db-8356-3a6e8dc51b13"
+    "statusUrl": "/api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/uploads/9fcaabe5-77ec-44db-8356-3a6e8dc51b13/status"
   }
 }
 ```
@@ -119,11 +119,27 @@ Already submitted:
 
 ## Status
 
-`GET /api/v2/uploader/status/{uploadId}`
+`GET /api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}/status`
 
-`uploadId` must be a UUID v4. The request, the proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
+The SBI and the `submissionId` are in the path, as in submission and removal. The request has no body. GrantsUI calls the `statusUrl` that initiate returns and does not build the path itself. **Open:** proposed by SFD on 2026-12-16, until GrantsUI agrees through FLS1-261.
+
+| Parameter | Type | Rule |
+|---|---|---|
+| `sbi` | integer | The SBI of the application, in the v1 `sbi` range: 105000000 to 999999999 inclusive. |
+| `submissionId` | string | UUID v4. The application's `submissionId`. |
+| `uploadId` | string | UUID v4. The `uploadId` that initiate returned. |
+
+A value that breaks these rules returns `400`. A path with no SBI does not match the route and returns `404`.
+
+The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
 
 **Open:** the removal status rules below are an SFD proposal of 2026-12-16, awaiting GrantsUI agreement through FLS1-261. They add `removal-pending` and `removed`, leave deleted files out of `form`, and exclude deleted files when deciding the upload's stage.
+
+### Matching the upload to the application
+
+SFD reads the session it saved at initiate for the `uploadId` and compares its SBI and `submissionId` with the path. If either differs, or SFD holds no session for the `uploadId`, SFD returns `404` and does not call CDP Uploader. The `404` is the same as for an `uploadId` that CDP Uploader does not know, so it does not reveal another business's upload. The path values are a check against the saved values, not a second source of them. The check stops a wrong `uploadId` from showing another business's file names and CRN. It gives no protection against the caller, which SFD trusts.
+
+A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-16.
 
 ### Response
 
@@ -194,9 +210,9 @@ These rules cover removal after a clean callback is saved. Removal during scanni
 | Code | When |
 |---|---|
 | 200 | Status returned. |
-| 400 | `uploadId` is not a UUID v4. |
+| 400 | `sbi`, `submissionId` or `uploadId` is invalid. |
 | 401 / 403 | Token problem. |
-| 404 | Unknown `uploadId`. |
+| 404 | SFD has no upload for this `uploadId` under the path SBI and `submissionId`. The response is the same for an unknown `uploadId` and for an upload under another application or SBI. The `message` is `uploadId was not found`. |
 | 502 / 504 | CDP Uploader failed or timed out. |
 
 ### Examples
@@ -204,7 +220,7 @@ These rules cover removal after a clean callback is saved. Removal during scanni
 Scanning:
 
 ```
-GET /api/v2/uploader/status/9fcaabe5-77ec-44db-8356-3a6e8dc51b13
+GET /api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/uploads/9fcaabe5-77ec-44db-8356-3a6e8dc51b13/status
 → 200 { "data": { "uploadStatus": "pending", "stage": "scanning", "errors": null,
         "form": { ... }, "metadata": { "submissionId": "550e8400-e29b-41d4-a716-446655440000", ... } } }
 ```
@@ -255,6 +271,13 @@ Delivery failed (one file of several failed permanently):
         "errors": [ { "field": "delivery", "errorType": "permanent-failure" } ], ... } }
 ```
 
+Another application or SBI:
+
+```
+GET /api/v2/sbi/899000002/submissions/550e8400-e29b-41d4-a716-446655440000/uploads/9fcaabe5-77ec-44db-8356-3a6e8dc51b13/status
+→ 404 { "statusCode": 404, "error": "Not Found", "message": "uploadId was not found" }
+```
+
 ## Open items
 
 | Item | Owner | Decision |
@@ -262,3 +285,4 @@ Delivery failed (one file of several failed permanently):
 | `type` required, and the document types | GrantsUI | open |
 | Deduplication of a double initiate | GrantsUI | open |
 | Removal status: `pending` / `removal-pending`, `removed` / `removed`, and deleted files excluded from `form` and stage calculation | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
+| SBI and submissionId in the status path | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
