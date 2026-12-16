@@ -32,9 +32,8 @@ Runtime code and both v1 integrations remain unchanged.
   decision list.
 - `data.sourceSystem` is `grants-ui`.
 - Every event carries the application's FRN as `data.frn`, as received on
-  v2 initiate, where `frn` is required as in v1. CRM needs the FRN to find an
-  organisation without an SBI, such as a Firm of Agent record. See
-  [CRM instance Limits and Limitations](https://eaflood.atlassian.net/wiki/spaces/SFD/pages/6503074318/CRM+instance+Limits+and+Limitations#FRN).
+  v2 initiate, where `frn` is required as in v1. CRM accepts `data.frn` and
+  does not use it to find the organisation (FLS1-266).
   CRM's inbound schema rejects unknown keys in `data`, so CRM must accept
   `frn` before SFD sends it.
 - Do not add a `journeyId` field to the event or its `data`.
