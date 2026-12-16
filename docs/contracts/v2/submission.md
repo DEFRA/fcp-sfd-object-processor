@@ -55,7 +55,7 @@ Content-Type: application/json
 
 GrantsUI must not submit until every upload for the application is complete (recorded as agreed with GrantsUI on 2026-12-08 in the delivery scope).
 
-SFD checks this from its own saved status records. It makes no call to CDP Uploader at submission. An upload is complete when SFD has saved a status record for its callback. In the v2 status contract such an upload reports `held`, `rejected-by-scanner` or `rejected-by-processor`. If any upload of the application is not complete, SFD rejects the submission with `409` and releases nothing.
+SFD checks this from its own saved status records. It makes no call to CDP Uploader at submission. An upload is complete when SFD has saved a status record for its callback. In the v2 status contract such an upload reports `held`, `rejected-by-scanner`, `rejected-by-processor` or `removed`. An upload that reports `removed` has nothing to release and does not block submission. An upload that reports `removal-pending` is not listed as complete: submission refuses it with `409` `REMOVAL_IN_PROGRESS` (see [File removal during submission](#file-removal-during-submission)). If any upload of the application is not complete, SFD rejects the submission with `409` and releases nothing.
 
 SFD saves a status record for every callback it processes, keyed by the upload's `journeyId` as `correlationId` (`src/mappers/status.js:60-68`, `src/mappers/status.js:80-90`):
 
@@ -70,7 +70,7 @@ Two cases leave an upload with no record that SFD can join to its session, so th
 
 A session that never receives a file has no callback and so is not complete. **Open:** whether submission ignores an upload session that never received a file, for example one left by a repeated initiate (FLS1-261 lists this question against FLS1-257 and FLS1-258). Until agreed, such a session blocks submission. SFD offers GrantsUI a v2 endpoint to cancel an upload session that has received no file, so that a stray session can be cleared (V2 Questions, proposed by SFD on 2026-12-15).
 
-Only a file whose callback is saved with no failure can be removed, so removal never affects whether an upload is complete ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal").
+Only a file whose callback is saved with no failure can be removed, so removal never affects whether an upload is complete ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal"). Before the file is held, status gives GrantsUI no `fileId` to remove ([initiate-status.md](initiate-status.md#no-file-id-before-the-file-is-held)).
 
 SFD also rejects the submission with `409` while any file of the application is being removed (see [File removal during submission](#file-removal-during-submission)).
 
@@ -140,7 +140,7 @@ The audit `accounts` is the only place the full CRN appears, as in v1. A repeat 
 | 409 | `REMOVAL_IN_PROGRESS` | A file of the application is being removed. | None | Yes, once the removal returns `200` (see [File removal during submission](#file-removal-during-submission)). | `A document is being removed` |
 | 409 | `UPLOADS_INCOMPLETE` | An upload of the application is not complete. | None | Yes, once every upload is complete. | `All uploads must be complete before submission` |
 | 422 | | The application has no file to release: every upload was rejected or its file removed. | None | No. | `No documents are available for submission` |
-| 500 / 503 | | SFD could not complete the database operation. No partial release is recorded. | None | Yes. | `Submission could not be completed` |
+| 503 | | SFD could not confirm the database operation. No partial release is recorded. | None | Yes. | `Submission could not be completed` |
 
 `code` sits beside the v1 fields in the error body. The SBI conflict `409` carries no `code`, as agreed for initiate on 2026-12-08, because the caller cannot put it right by retrying.
 
@@ -155,7 +155,7 @@ SFD makes the checks in this order and returns the response for the first that a
 7. an upload not complete (`409`, `UPLOADS_INCOMPLETE`);
 8. no file to release (`422`).
 
-After any error response the application is not submitted. If a `500` or `503` hid a submission that did commit, the retry receives the repeat response.
+After any error response the application is not submitted. If a `503` hid a submission that did commit, the retry receives the repeat response.
 
 **Open:** the exact status codes, messages, `code` values and order of checks, and whether `404` and `422` use one code.
 
@@ -216,7 +216,7 @@ Submission and removal read and change one state per file. SFD applies these rul
 | Order | Submission | Removal |
 |---|---|---|
 | Removal confirmed (`200`) before submission | The file is not released and not in `filesReleased`. Other held files are released. If none remain, `422`. | `200`. |
-| Removal of a file whose scan is pending | No effect. The upload is not complete until its callback is saved, as for any upload. | `404`. Nothing changes, because only a `held` file can be removed (removal.md). |
+| Removal of a file whose scan is pending | No effect. The upload is not complete until its callback is saved, as for any upload: `409` `UPLOADS_INCOMPLETE`. | `404`. Nothing changes, because only a `held` file can be removed (removal.md). |
 | Submission arrives while the file is being removed | `409` `REMOVAL_IN_PROGRESS`. Nothing is released. | Completes as defined in removal.md. |
 | Submission commits before removal | `200`. The file is in `filesReleased` and has an outbox entry. | `409`. The file is not deleted. |
 
@@ -378,6 +378,7 @@ Each item is a question for the FLS1-261 decision list.
 | Are initiate and submission on one application decided one at a time, with `409` for an initiate during or after submission? | SFD (FLS1-257) and GrantsUI | Yes. |
 | Does submission ignore an upload session that never received a file, for example one left by a repeated initiate? | GrantsUI and SFD | Not ignored: such a session blocks submission. GrantsUI clears it with a v2 endpoint to cancel a session with no file. |
 | Does GrantsUI want a v2 endpoint to cancel an upload session that has received no file? | GrantsUI | Yes. Proposed by SFD on 2026-12-15. Its contract is defined once agreed. |
+| Does an upload that reports `removed` count as complete? | GrantsUI (FLS1-261) | Yes. It has nothing to release and does not block submission. |
 | What v2 status does a file report if its callback arrives after submission? | SFD | Undecided. The file is held and never released. |
 | How long is a late file kept, given that story 4 covers unsubmitted applications only? | SFD | Undecided. |
 | Is one audit event per released file, with action `released` and the CRN only in `accounts`, agreed? | SFD | As [Audit](#audit). |
