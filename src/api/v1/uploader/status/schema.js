@@ -46,13 +46,13 @@ const cdpStatusFileBaseSchema = Joi.object({
   contentType: Joi.alternatives().conditional('fileStatus', {
     is: 'rejected',
     then: Joi.string().min(1).description('MIME type declared on submission (any non-empty value for rejected files)'),
-    otherwise: Joi.string().valid(...allowedMimeTypes).required().description('MIME type declared on submission')
+    otherwise: Joi.string().valid(...allowedMimeTypes).insensitive().required().description('MIME type declared on submission')
   }).label('contentType'),
 
   detectedContentType: Joi.alternatives().conditional('fileStatus', {
     is: 'rejected',
     then: Joi.string().min(1).description('MIME type detected by virus scanning (any value for rejected files)'),
-    otherwise: Joi.string().valid(...allowedMimeTypes).description('MIME type detected by virus scanning')
+    otherwise: Joi.string().valid(...allowedMimeTypes).insensitive().description('MIME type detected by virus scanning')
   }).label('detectedContentType'),
 
   contentLength: Joi.number()

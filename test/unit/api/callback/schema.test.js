@@ -591,6 +591,45 @@ describe('callbackPayloadSchema validation', () => {
       expect(error.details.some(d => d.path.includes('contentType') && d.type === 'any.only')).toBe(true)
     })
 
+    test('lower-case allowed contentType passes validation and preserves its value', () => {
+      const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+      const { error, value } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': { ...validFileUpload, contentType }
+        }
+      })
+
+      expect(error).toBeUndefined()
+      expect(value.form['test-file'].contentType).toBe(contentType)
+    })
+
+    test('camel-case allowed contentType passes validation', () => {
+      const { error } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': {
+            ...validFileUpload,
+            contentType: 'application/vnd.ms-excel.sheet.macroEnabled.12'
+          }
+        }
+      })
+
+      expect(error).toBeUndefined()
+    })
+
+    test('unsupported contentType still fails validation', () => {
+      const { error } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': { ...validFileUpload, contentType: 'application/zip' }
+        }
+      })
+
+      expect(error).toBeDefined()
+      expect(error.details.some(d => d.path.includes('contentType') && d.type === 'any.only')).toBe(true)
+    })
+
     test('matching contentType and detectedContentType passes validation', () => {
       const { error } = callbackPayloadSchema.validate({
         ...validPayload,
@@ -691,6 +730,45 @@ describe('callbackPayloadSchema validation', () => {
           'test-file': { ...validFileUpload, detectedContentType: 'invalid' }
         }
       })
+      expect(error).toBeDefined()
+      expect(error.details.some(d => d.path.includes('detectedContentType') && d.type === 'any.only')).toBe(true)
+    })
+
+    test('lower-case allowed detectedContentType passes validation and preserves its value', () => {
+      const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+      const { error, value } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': { ...validFileUpload, detectedContentType }
+        }
+      })
+
+      expect(error).toBeUndefined()
+      expect(value.form['test-file'].detectedContentType).toBe(detectedContentType)
+    })
+
+    test('camel-case allowed detectedContentType passes validation', () => {
+      const { error } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': {
+            ...validFileUpload,
+            detectedContentType: 'application/vnd.ms-word.document.macroEnabled.12'
+          }
+        }
+      })
+
+      expect(error).toBeUndefined()
+    })
+
+    test('unsupported detectedContentType still fails validation', () => {
+      const { error } = callbackPayloadSchema.validate({
+        ...validPayload,
+        form: {
+          'test-file': { ...validFileUpload, detectedContentType: 'application/zip' }
+        }
+      })
+
       expect(error).toBeDefined()
       expect(error.details.some(d => d.path.includes('detectedContentType') && d.type === 'any.only')).toBe(true)
     })

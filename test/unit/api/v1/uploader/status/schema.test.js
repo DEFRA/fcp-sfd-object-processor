@@ -7,7 +7,13 @@ import { constants as httpConstants } from 'node:http2'
 const { mockConfigGet } = vi.hoisted(() => ({
   mockConfigGet: vi.fn().mockImplementation((key) => {
     switch (key) {
-      case 'cdpUploaderMimeTypes': return ['application/pdf', 'image/jpeg', 'image/png']
+      case 'cdpUploaderMimeTypes': return [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'application/vnd.ms-excel.sheet.macroEnabled.12',
+        'application/vnd.ms-word.document.macroEnabled.12'
+      ]
       case 'cdpUploaderDocumentTypes': return ['CS_Agreement_Evidence', 'CS_Application_Evidence']
       default: return null
     }
@@ -133,6 +139,56 @@ describe('cdpUploaderStatusResponseSchema', () => {
   describe('valid responses', () => {
     test('valid ready response with complete file passes', () => {
       const { error } = cdpUploaderStatusResponseSchema.validate(validReadyResponse)
+      expect(error).toBeUndefined()
+    })
+
+    test('complete file accepts lower-case contentType and preserves its value', () => {
+      const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+      const payload = {
+        ...validReadyResponse,
+        form: { 'file-field': { ...completeFile, contentType } }
+      }
+
+      const { error, value } = cdpUploaderStatusResponseSchema.validate(payload)
+
+      expect(error).toBeUndefined()
+      expect(value.form['file-field'].contentType).toBe(contentType)
+    })
+
+    test('complete file accepts lower-case detectedContentType and preserves its value', () => {
+      const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+      const payload = {
+        ...validReadyResponse,
+        form: { 'file-field': { ...completeFile, detectedContentType } }
+      }
+
+      const { error, value } = cdpUploaderStatusResponseSchema.validate(payload)
+
+      expect(error).toBeUndefined()
+      expect(value.form['file-field'].detectedContentType).toBe(detectedContentType)
+    })
+
+    test('complete file accepts camel-case macroenabled contentType', () => {
+      const contentType = 'application/vnd.ms-excel.sheet.macroEnabled.12'
+      const payload = {
+        ...validReadyResponse,
+        form: { 'file-field': { ...completeFile, contentType } }
+      }
+
+      const { error } = cdpUploaderStatusResponseSchema.validate(payload)
+
+      expect(error).toBeUndefined()
+    })
+
+    test('complete file accepts camel-case macroenabled detectedContentType', () => {
+      const detectedContentType = 'application/vnd.ms-word.document.macroEnabled.12'
+      const payload = {
+        ...validReadyResponse,
+        form: { 'file-field': { ...completeFile, detectedContentType } }
+      }
+
+      const { error } = cdpUploaderStatusResponseSchema.validate(payload)
+
       expect(error).toBeUndefined()
     })
 
@@ -354,6 +410,24 @@ describe('cdpUploaderStatusResponseSchema', () => {
       const { error } = cdpUploaderStatusResponseSchema.validate(payload)
       expect(error).toBeDefined()
       expect(error.message).toContain('contentType')
+    })
+
+    test('complete file with disallowed detectedContentType still fails', () => {
+      const completeZipFile = {
+        ...completeFile,
+        detectedContentType: 'application/zip'
+      }
+      const payload = {
+        uploadStatus: 'ready',
+        metadata: validMetadata,
+        form: { 'file-field': completeZipFile },
+        numberOfRejectedFiles: 0
+      }
+
+      const { error } = cdpUploaderStatusResponseSchema.validate(payload)
+
+      expect(error).toBeDefined()
+      expect(error.message).toContain('detectedContentType')
     })
 
     test('complete file without contentType fails', () => {

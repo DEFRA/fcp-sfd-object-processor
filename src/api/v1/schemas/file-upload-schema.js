@@ -74,7 +74,7 @@ const fileUploadBaseSchema = Joi.object({
   contentType: Joi.alternatives().conditional('fileStatus', {
     is: 'rejected',
     then: Joi.string().min(1).description('MIME type declared on submission (any non-empty value for rejected files)'),
-    otherwise: Joi.string().valid(...allowedMimeTypes).required().description('MIME type declared on submission')
+    otherwise: Joi.string().valid(...allowedMimeTypes).insensitive().required().description('MIME type declared on submission')
   })
     .messages({
       'any.only': '"contentType" must be one of the allowed MIME types'
@@ -86,6 +86,7 @@ const fileUploadBaseSchema = Joi.object({
   // any file rejected before upload (see cdp-uploader README, "Callback" section).
   detectedContentType: Joi.string()
     .valid(...allowedMimeTypes)
+    .insensitive()
     .description('MIME type detected by virus scanning (absent for text-based files or files rejected before upload)')
     .messages({
       'any.only': '"detectedContentType" must be one of the allowed MIME types'
