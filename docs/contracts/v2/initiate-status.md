@@ -125,7 +125,7 @@ The SBI and the `submissionId` are in the path, as in submission and removal. Th
 
 | Parameter | Type | Rule |
 |---|---|---|
-| `sbi` | integer | The SBI of the application, in the v1 `sbi` range: 105000000 to 999999999 inclusive. |
+| `sbi` | integer | The SBI of the application, in the v1 `sbi` range: `SBI_MIN` to `SBI_MAX` inclusive (`src/constants/schemas.js`). |
 | `submissionId` | string | UUID v4. The application's `submissionId`. |
 | `uploadId` | string | UUID v4. The `uploadId` that initiate returned. |
 
