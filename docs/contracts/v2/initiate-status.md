@@ -121,7 +121,9 @@ Already submitted:
 
 `GET /api/v2/uploader/status/{uploadId}`
 
-`uploadId` must be a UUID v4. The request, the proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1.
+`uploadId` must be a UUID v4. The request, the proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
+
+**Open:** the removal status rules below are an SFD proposal of 2026-12-16, awaiting GrantsUI agreement through FLS1-261. They add `removal-pending` and `removed`, leave deleted files out of `form`, and exclude deleted files when deciding the upload's stage.
 
 ### Response
 
@@ -133,9 +135,11 @@ Already submitted:
 | `pending` | `awaiting-callback` | Scan finished; SFD has not yet saved the callback. As v1. |
 | `failure` | `rejected-by-scanner` | At least one file was rejected (for example a virus or wrong type). `errors` lists each file. As v1. |
 | `failure` | `rejected-by-processor` | The callback failed validation in SFD. As v1. |
-| **`held`** | **`held`** | **New.** Every file is scanned clean and SFD has saved the callback with no failure. The file is kept and waiting for submission. Safe to submit. |
-| `success` | **`accepted`** | After submission. SFD holds the delivery message for every file and has not yet published all of them. |
-| `success` | **`published`** | After submission. SFD has published the document event for every file. |
+| **`held`** | **`held`** | **New.** Every file is scanned clean and SFD has saved the callback with no failure. At least one file remains held and none is removal pending. The remaining files are waiting for submission. Other uploads of the application may prevent submission. |
+| `pending` | **`removal-pending`** | **Proposed, open.** SFD has marked at least one file of the upload for removal and has not confirmed the deletion. The file stays in `form`. Submission returns `409` `REMOVAL_IN_PROGRESS` ([submission.md](submission.md#file-removal-during-submission)). |
+| **`removed`** | **`removed`** | **Proposed, open.** SFD has confirmed deletion of every file of the upload ([removal.md](removal.md)). `form` lists no file. Nothing from this upload is released. |
+| `success` | **`accepted`** | After submission. SFD holds the delivery message for every remaining file and has not yet published all of them. Deleted files are excluded. |
+| `success` | **`published`** | After submission. SFD has published the document event for every remaining file. Deleted files are excluded. |
 | `failure` | `delivery-failed` | After submission. Publishing at least one file failed permanently. |
 
 v2 does not return `success` / `accepted` before submission. Nothing is published before submission, so `accepted`, `published` and `delivery-failed` appear only after it.
@@ -148,19 +152,42 @@ A file moves `held` → `accepted` → `published`, or `held` → `accepted` →
 
 `delivery-failed` means the file's delivery failed permanently and `messaging.publishedAt` is not set. `errors` is `[{ "field": "delivery", "errorType": "permanent-failure" }]`. `errors` is `null` for `accepted` and `published`.
 
-One upload can hold several files and reports one stage. The worst file decides:
+One upload can hold several files and reports one stage. Deleted files take no part in this rule. An upload whose every file is deleted reports `removed` ([Removed files](#removed-files)). Otherwise the worst remaining file decides:
 
 1. `delivery-failed` if any file failed permanently and is not published.
 2. Otherwise `accepted` if any file is not yet published.
 3. Otherwise `published`.
 
-So `errors` carries the single `delivery` entry however many files failed, and `published` appears only when every file is published.
+So `errors` carries the single `delivery` entry however many files failed, and `published` appears only when every remaining file is published. An upload with one published file and one deleted file reports `published`.
 
 ### When `held` appears
 
-`held` appears when all of these are true: CDP Uploader reports `ready`, there are no rejected files, SFD has saved the callback and no failure is recorded, and the application has not been submitted. This is exactly today's condition for v1 `success`; in v2 it is called `held` because nothing is sent to CRM until submission.
+`held` appears when all of these are true: CDP Uploader reports `ready`, there are no rejected files, SFD has saved the callback and no failure is recorded, the application has not been submitted, at least one file remains held, and no file of the upload is removal pending. Nothing is sent to CRM until submission.
 
 `errors` is `null` for `held`.
+
+### Removed files
+
+**Proposed, open:** SFD proposal of 2026-12-16, awaiting GrantsUI agreement through FLS1-261.
+
+CDP Uploader is not told of a removal and reports the file in `form`. SFD reads each file's saved removal state.
+
+- A deleted file is left out of `form`. The structure and values of the remaining entries do not change.
+- A removal pending file stays in `form` until SFD confirms the deletion.
+
+Before submission, for an upload with at least one file whose callback is saved with no failure and no rejected files, the stage is decided in this order:
+
+1. `removal-pending` if any file is removal pending.
+2. Otherwise `held` if any file remains held.
+3. Otherwise `removed`, because every file is deleted.
+
+An upload session that has received no files is not `removed`.
+
+After submission, deleted files take no part in the worst file rule in [Stages after submission](#stages-after-submission). An upload whose every file is deleted reports `removed`, even if other uploads of the application are submitted. A file cannot be removal pending after submission, because submission does not commit while any file of the application is removal pending ([submission.md](submission.md#shared-file-state)).
+
+`errors` is `null` for `removal-pending` and `removed`. Status returns `200` for both; `404` means an unknown upload, not a deleted file.
+
+These rules cover removal after a clean callback is saved. Removal during scanning or while awaiting the callback is a separate open decision: [submission.md](submission.md) proposes accepting it, while [removal.md](removal.md#which-files-can-be-removed) refuses it.
 
 ### Status codes and errors
 
@@ -195,13 +222,27 @@ Held:
 → 200 { "data": { "uploadStatus": "held", "stage": "held", "errors": null, ... } }
 ```
 
+Removal pending (file remains in `form` until deletion is confirmed):
+
+```
+→ 200 { "data": { "uploadStatus": "pending", "stage": "removal-pending", "errors": null, ... } }
+```
+
+Removed (every file of the upload deleted; `form` lists no file):
+
+```
+→ 200 { "data": { "uploadStatus": "removed", "stage": "removed", "errors": null, ... } }
+```
+
+If only one of two files in an upload is deleted, `form` lists only the remaining file. Before submission, that upload reports `held` once no removal is pending.
+
 Accepted (submitted, not yet published):
 
 ```
 → 200 { "data": { "uploadStatus": "success", "stage": "accepted", "errors": null, ... } }
 ```
 
-Published (every file published; not a confirmation that CRM created a case):
+Published (every remaining file published; not a confirmation that CRM created a case):
 
 ```
 → 200 { "data": { "uploadStatus": "success", "stage": "published", "errors": null, ... } }
@@ -220,3 +261,4 @@ Delivery failed (one file of several failed permanently):
 |---|---|---|
 | `type` required, and the document types | GrantsUI | open |
 | Deduplication of a double initiate | GrantsUI | open |
+| Removal status: `pending` / `removal-pending`, `removed` / `removed`, and deleted files excluded from `form` and stage calculation | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
