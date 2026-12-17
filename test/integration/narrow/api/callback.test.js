@@ -193,9 +193,9 @@ describe('POST to the /api/v1/callback route', async () => {
       expect(persistedMetadata.raw.contentType).toBe(contentType)
       expect(persistedMetadata.raw.detectedContentType).toBe(detectedContentType)
       expect(persistedMetadata.file.contentType).toBe(contentType)
-      expect(validatedStatus).toBeDefined()
+      expect(validatedStatus).not.toBeNull()
       expect(validationFailureStatus).toBeNull()
-      expect(outboxEntry).toBeDefined()
+      expect(outboxEntry).not.toBeNull()
     })
 
     test('should save case-variant Excel macroenabled detectedContentType instead of a validation failure', async () => {
@@ -227,7 +227,7 @@ describe('POST to the /api/v1/callback route', async () => {
       expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_CREATED)
       expect(persistedMetadata).not.toBeNull()
       expect(persistedMetadata.raw.detectedContentType).toBe(detectedContentType)
-      expect(validatedStatus).toBeDefined()
+      expect(validatedStatus).not.toBeNull()
       expect(validationFailureStatus).toBeNull()
     })
 
