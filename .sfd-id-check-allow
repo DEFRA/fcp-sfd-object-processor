@@ -4,3 +4,8 @@ value:6653053889
 value:6503074318
 # Synthetic FRN in the v2 CRM event examples, not a CRN.
 value:1100000001
+# SBI, CRN and FRN range limits from src/constants/schemas.js, not identifiers.
+value:105000000
+value:999999999
+value:1050000000
+value:1000000000

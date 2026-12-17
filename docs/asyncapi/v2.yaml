@@ -1,0 +1,282 @@
+asyncapi: 3.0.0
+info:
+  title: Single Front Door Object Processor (v2 document event)
+  version: 2.0.0
+  description: |
+    The v2 document event that the Object Processor sends to CRM for each file
+    released when GrantsUI submits an application. Written from
+    docs/contracts/v2/crm-event.md (FLS1-260). DRAFT until the approvals in
+    docs/contracts/v2/README.md are recorded.
+
+    One event is sent per released file. Every event for one application
+    carries the same correlationId, filesInBatch, sbi, frn, crn, crm.caseType
+    and crm.title reference. No event is sent for an application with no
+    documents.
+  license:
+    name: Open Government Licence v3.0
+    url: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3
+
+defaultContentType: application/json
+
+channels:
+  objectProcessorEventsTopic:
+    address: fcp_sfd_object_processor_events
+    description: |
+      Topic for publishing object processor events. The same topic as v1.
+      Decision of 2026-12-16.
+    messages:
+      documentReleased:
+        $ref: "#/components/messages/documentReleased"
+
+operations:
+  objectProcessorEvents:
+    action: send
+    channel:
+      $ref: "#/channels/objectProcessorEventsTopic"
+    description: |
+      Publish one event for each file released by a v2 submission. The events
+      are consumed by the fcp-sfd-crm service to create a case in CRM.
+    messages:
+      - $ref: "#/channels/objectProcessorEventsTopic/messages/documentReleased"
+
+components:
+  messages:
+    documentReleased:
+      name: v2 document released event
+      title: Document Released Event (v2)
+      summary: One event for each file released for a GrantsUI application.
+      contentType: application/json
+      payload:
+        type: object
+        required:
+          - id
+          - source
+          - specversion
+          - type
+          - datacontenttype
+          - time
+          - data
+        properties:
+          id:
+            $ref: "#/components/schemas/id"
+          source:
+            $ref: "#/components/schemas/source"
+          type:
+            $ref: "#/components/schemas/type"
+          specversion:
+            $ref: "#/components/schemas/specversion"
+          datacontenttype:
+            $ref: "#/components/schemas/datacontenttype"
+          time:
+            $ref: "#/components/schemas/time"
+          data:
+            type: object
+            description: CRM rejects unknown keys in data.
+            additionalProperties: false
+            required:
+              - crn
+              - sbi
+              - frn
+              - crm
+              - file
+              - correlationId
+              - sourceSystem
+              - submissionId
+              - filesInBatch
+            properties:
+              crn:
+                $ref: "#/components/schemas/crn"
+              sbi:
+                $ref: "#/components/schemas/sbi"
+              frn:
+                $ref: "#/components/schemas/frn"
+              crm:
+                $ref: "#/components/schemas/crm"
+              file:
+                $ref: "#/components/schemas/file"
+              correlationId:
+                $ref: "#/components/schemas/correlationId"
+              sourceSystem:
+                $ref: "#/components/schemas/sourceSystem"
+              submissionId:
+                $ref: "#/components/schemas/submissionId"
+              filesInBatch:
+                $ref: "#/components/schemas/filesInBatch"
+
+  schemas:
+    uuidV4:
+      type: string
+      format: uuid
+      pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+
+    id:
+      allOf:
+        - $ref: "#/components/schemas/uuidV4"
+      description: The file's UUID v4. Equal to data.file.fileId. Unchanged when the event is resent.
+      example: "11111111-1111-4111-8111-111111111111"
+
+    source:
+      type: string
+      description: Service publishing the event.
+      const: fcp-sfd-object-processor
+      example: fcp-sfd-object-processor
+
+    type:
+      type: string
+      description: Type of event in reverse DNS notation. The same value as the v1 event (src/messaging/outbound/crm/doc-upload/build-document-upload-message-batch.js).
+      const: uk.gov.fcp.sfd.document.uploaded
+      example: uk.gov.fcp.sfd.document.uploaded
+
+    specversion:
+      type: string
+      description: Version of the CloudEvents specification used by the event.
+      const: "1.0"
+      example: "1.0"
+
+    datacontenttype:
+      type: string
+      description: Format of the event data.
+      const: application/json
+      example: application/json
+
+    time:
+      type: string
+      format: date-time
+      description: Time the event was built.
+      example: "2026-12-09T10:15:00.000Z"
+
+    crn:
+      type: number
+      description: |
+        The CRN of the signed in user who submitted the application (the case
+        contact in CRM). Never the CRN of the person who uploaded an individual
+        file. Ten digits. The example is a synthetic test value. A CRN in a
+        log is masked or not logged.
+      minimum: 1050000000 # sfd-id-check: allow - CRN range limit, not an identifier
+      maximum: 9999999999
+      example: 9990000003
+
+    sbi:
+      type: number
+      description: Single Business Identifier of the application (the organisation in CRM). Nine digits. The same on every event of the application.
+      minimum: 105000000 # sfd-id-check: allow - SBI range limit, not an identifier
+      maximum: 999999999 # sfd-id-check: allow - SBI range limit, not an identifier
+      example: 899000001
+
+    frn:
+      type: integer
+      description: |
+        Firm Reference Number of the application, as received on the
+        application's first v2 initiate, where it is required. Ten digits. CRM does not use it to find the
+        organisation. CRM must accept data.frn before SFD sends it (FLS1-266).
+      minimum: 1000000000 # sfd-id-check: allow - FRN range limit, not an identifier
+      maximum: 9999999999
+      example: 1100000001
+
+    crm:
+      type: object
+      additionalProperties: false
+      required:
+        - caseType
+        - title
+      properties:
+        caseType:
+          $ref: "#/components/schemas/crmCaseType"
+        title:
+          $ref: "#/components/schemas/title"
+
+    crmCaseType:
+      type: string
+      description: |
+        The document type declared at the initiate of the application's first
+        upload that has a released file. Every event of the application
+        carries the same value, so a CRM case has one type, as in v1. The
+        values for Water Management are open until RPA confirms them.
+      minLength: 1
+      maxLength: 100
+      pattern: "^[A-Za-z0-9_ -]+$"
+      example: GS_Water_Management_Claim_Evidence
+
+    title:
+      type: string
+      description: |
+        Built when the message is built, in the format
+        `<reference> - CRN <submitter CRN> - <DD/MM/YYYY>`, using the
+        application reference, the submitter's CRN and that day's date. A
+        resend on a later day carries that day's date. The example uses a
+        synthetic test CRN.
+      minLength: 1
+      maxLength: 200
+      example: "WM-2026-0042 - CRN 9990000003 - 09/12/2026"
+
+    file:
+      type: object
+      description: Metadata for one released file.
+      required:
+        - fileId
+        - fileName
+        - contentType
+        - url
+      properties:
+        fileId:
+          $ref: "#/components/schemas/fileId"
+        fileName:
+          $ref: "#/components/schemas/fileName"
+        contentType:
+          $ref: "#/components/schemas/contentType"
+        url:
+          $ref: "#/components/schemas/url"
+
+    fileId:
+      allOf:
+        - $ref: "#/components/schemas/uuidV4"
+      description: The file's UUID v4. Equal to the event id.
+      example: "11111111-1111-4111-8111-111111111111"
+
+    fileName:
+      type: string
+      description: Original name of the uploaded file, at most 255 characters.
+      minLength: 1
+      maxLength: 255
+      example: soil-analysis.pdf
+
+    contentType:
+      type: string
+      description: MIME type declared by the client on upload.
+      minLength: 1
+      maxLength: 127
+      example: application/pdf
+
+    url:
+      type: string
+      format: uri
+      description: URL of the v1 blob route from which CRM fetches the file.
+      example: "https://example.test/api/v1/blob/11111111-1111-4111-8111-111111111111"
+
+    correlationId:
+      allOf:
+        - $ref: "#/components/schemas/uuidV4"
+      description: The application's submissionId. The same on every file released for the application. Never a new value per file or delivery.
+      example: "550e8400-e29b-41d4-a716-446655440000"
+
+    submissionId:
+      allOf:
+        - $ref: "#/components/schemas/uuidV4"
+      description: The application's submissionId, a UUID v4 sent by GrantsUI on every initiate. Equal to correlationId.
+      example: "550e8400-e29b-41d4-a716-446655440000"
+
+    sourceSystem:
+      type: string
+      description: The system that submitted the application. Always grants-ui in v2.
+      const: grants-ui
+      example: grants-ui
+
+    filesInBatch:
+      type: integer
+      description: |
+        The number of files released for the application by its submission.
+        Not the number in one upload callback. The intended release count, not
+        proof that CRM received every file. The same on every event of the
+        application.
+      minimum: 1
+      example: 2

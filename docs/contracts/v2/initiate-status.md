@@ -220,6 +220,7 @@ Each `form` entry carries `fileId` in every stage, as v1. A file can be removed 
 | 401 / 403 | Token problem. |
 | 404 | SFD has no upload for this `uploadId` under the path SBI and `submissionId`. The response is the same for an unknown `uploadId` and for an upload under another application or SBI. The `message` is `uploadId was not found`. |
 | 502 / 504 | CDP Uploader failed or timed out. |
+| 503 | SFD could not read the saved upload session. SFD does not call CDP Uploader. The `message` is `Status could not be read`. Retry the request. Answered as initiate, submission, removal and reading a file answer a failed database operation. Decision of 2026-12-17 by the SFD lead developer. |
 
 ### Examples
 

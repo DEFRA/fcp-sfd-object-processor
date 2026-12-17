@@ -1,0 +1,1441 @@
+{
+  "info": {
+    "title": "FCP SFD Object Processor API v2 (DRAFT)",
+    "version": "2.0.0-draft",
+    "description": "DRAFT for FLS1-262, part of FLS1-255. Hand-written for contract review; not approved and not evidence of deployed endpoints. Replace this file with the generated specification after FLS1-246 and FLS1-247 implement the endpoints and update scripts/generate-openapi.js to split v1 and v2 without changing v1.json. Based on docs/contracts/v2/ on main at 6e3a2fb, blob.md in PR #343 at 99a3903, and the README's SFD decisions of 2026-12-16. Approval and open questions go only through FLS1-261. SFD authenticates the calling system; GrantsUI checks the person's permissions and supplies the signed-in user's CRN. Logs may hold SBI and file IDs; every CRN must be masked or omitted. File names, full event payloads and presigned URLs must not be logged. Each contract file states what audit accounts hold for its events. All examples use synthetic identifiers. Operation IDs follow the hapi-swagger pattern built from each path, and tags follow the v1 route tags; both change if a path changes.",
+    "contact": {
+      "name": "SFD Devs",
+      "url": "https://github.com/orgs/DEFRA/teams/fcp-sfd-devs"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3004",
+      "description": "local server (v2 implementation pending)"
+    },
+    {
+      "url": "https://fcp-sfd-object-processor.dev.cdp-int.defra.cloud",
+      "description": "CDP Dev environment (v2 implementation pending)"
+    },
+    {
+      "url": "https://fcp-sfd-object-processor.test.cdp-int.defra.cloud",
+      "description": "CDP Test environment (v2 implementation pending)"
+    },
+    {
+      "url": "https://fcp-sfd-object-processor.perf-test.cdp-int.defra.cloud",
+      "description": "CDP Perf-Test environment (v2 implementation pending)"
+    },
+    {
+      "url": "https://fcp-sfd-object-processor.prod.cdp-int.defra.cloud",
+      "description": "CDP Prod environment (v2 implementation pending)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "uploader",
+      "description": "Initiate uploads and read their status."
+    },
+    {
+      "name": "submissions",
+      "description": "Release an application's held documents to CRM."
+    },
+    {
+      "name": "documents",
+      "description": "Read or remove an application's documents."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "openapi": "3.0.0",
+  "x-contract-status": "draft",
+  "x-contract-sources": [
+    "docs/contracts/v2/README.md: decisions recorded on 2026-12-16, consistency check of 2026-12-17",
+    "docs/contracts/v2/initiate-status.md (FLS1-257): main at 6e3a2fb",
+    "docs/contracts/v2/submission.md (FLS1-258): main at 6e3a2fb",
+    "docs/contracts/v2/removal.md (FLS1-259): main at 6e3a2fb",
+    "docs/contracts/v2/blob.md (FLS1-262): PR #343 at 99a3903, in review",
+    "docs/contracts/v2/crm-event.md (FLS1-260): CRM events are specified separately in docs/asyncapi/v2.yaml"
+  ],
+  "x-open-items": [
+    "GrantsUI and CRM support approval is pending through FLS1-261.",
+    "Required document type and configured values, initiate deduplication, and cancellation of unused upload sessions remain open.",
+    "Status, submission and read paths, removal status stages, and submission response/error details remain open.",
+    "Auth failure audit on the read route: naming the document entity, as on the v1 blob route, is proposed and open (blob.md).",
+    "Whether CRM moves to the v2 read route is open (blob.md). Assumed not: CRM keeps GET /api/v1/blob/{fileId}.",
+    "C22: a removal-pending file stays in the status form, but reading it returns 404. GrantsUI omits the link. Open until GrantsUI confirms in V2 Questions.",
+    "Late callback status and retention, and audit events for initiate, refused submissions and a file becoming held, remain undefined. This draft invents no endpoints or events for them."
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "GrantsUI Cognito access token only, per the README decision of 2026-12-16. Other authenticated calling systems receive 403. SFD checks the calling system, not the person's permissions. GrantsUI's client ID is refused on v1 routes. Endpoint/auth implementation is pending."
+      }
+    },
+    "parameters": {
+      "Sbi": {
+        "name": "sbi",
+        "in": "path",
+        "required": true,
+        "description": "Application SBI, checked against the SBI saved at initiate.",
+        "schema": {
+          "$ref": "#/components/schemas/Sbi"
+        }
+      },
+      "SubmissionId": {
+        "name": "submissionId",
+        "in": "path",
+        "required": true,
+        "description": "Application identifier sent on every initiate.",
+        "schema": {
+          "$ref": "#/components/schemas/UuidV4"
+        },
+        "example": "550e8400-e29b-41d4-a716-446655440000"
+      },
+      "UploadId": {
+        "name": "uploadId",
+        "in": "path",
+        "required": true,
+        "description": "Upload session identifier returned by initiate.",
+        "schema": {
+          "$ref": "#/components/schemas/UuidV4"
+        },
+        "example": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13"
+      },
+      "FileId": {
+        "name": "fileId",
+        "in": "path",
+        "required": true,
+        "description": "Document identifier.",
+        "schema": {
+          "$ref": "#/components/schemas/UuidV4"
+        },
+        "example": "123e4567-e89b-42d3-a456-426655440002"
+      }
+    },
+    "schemas": {
+      "UuidV4": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+        "description": "UUID version 4."
+      },
+      "Sbi": {
+        "type": "integer",
+        "minimum": 105000000,
+        "maximum": 999999999,
+        "example": 899000001,
+        "description": "Single Business Identifier; same range as v1."
+      },
+      "Crn": {
+        "type": "integer",
+        "minimum": 1050000000,
+        "maximum": 9999999999,
+        "example": 9990000001,
+        "description": "Customer Reference Number; same range as v1. Must be masked or omitted from logs."
+      },
+      "Frn": {
+        "type": "integer",
+        "minimum": 1000000000,
+        "maximum": 9999999999,
+        "example": 9990000002,
+        "description": "Firm Reference Number; exactly ten digits, as v1."
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "Must not contain a CRN or SBI."
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message"
+        ]
+      },
+      "BadRequest": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "enum": [
+              400
+            ]
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "Bad Request"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Must not contain a CRN or SBI."
+          },
+          "validation": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "source",
+              "keys"
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message"
+        ],
+        "description": "Validation failures also carry validation.source and validation.keys; malformed JSON may not."
+      },
+      "RetryableSubmissionConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "enum": [
+              409
+            ]
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "Conflict"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Must not contain a CRN or SBI."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "REMOVAL_IN_PROGRESS",
+              "UPLOADS_INCOMPLETE"
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "code"
+        ]
+      },
+      "InitiatePayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Flat body; no metadata wrapper or client-supplied journeyId. Repeated initiate creates another single-use upload session. Document type is provisionally required; its configured values remain open.",
+        "properties": {
+          "submissionId": {
+            "$ref": "#/components/schemas/UuidV4"
+          },
+          "sbi": {
+            "$ref": "#/components/schemas/Sbi"
+          },
+          "crn": {
+            "$ref": "#/components/schemas/Crn"
+          },
+          "frn": {
+            "$ref": "#/components/schemas/Frn"
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 170,
+            "description": "Application reference. SFD accepts different references between uploads; the earliest initiate's reference goes to CRM."
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "grants-ui"
+            ]
+          },
+          "uosr": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Set once per application and sent on every upload. Stored with metadata and status, never sent to CRM."
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Validated against configured document types. Required provisionally; the list is open through FLS1-261. The example is an assumed test type, not an agreed enum.",
+            "example": "CS_Agreement_Evidence"
+          },
+          "redirect": {
+            "type": "string",
+            "pattern": "^\\/(?!\\/)[^\\s]*$",
+            "description": "Required relative path starting with one slash, not two, and containing no whitespace.",
+            "example": "/upload-complete"
+          }
+        },
+        "required": [
+          "submissionId",
+          "sbi",
+          "crn",
+          "frn",
+          "reference",
+          "service",
+          "uosr",
+          "type",
+          "redirect"
+        ]
+      },
+      "InitiateSuccessResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "uploadId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "uploadUrl": {
+                "type": "string",
+                "format": "uri"
+              },
+              "statusUrl": {
+                "type": "string",
+                "description": "SBI/application-scoped relative status URL. GrantsUI follows this URL rather than constructing it."
+              }
+            },
+            "required": [
+              "uploadId",
+              "uploadUrl",
+              "statusUrl"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CdpStatusForm": {
+        "type": "object",
+        "description": "CDP Uploader form, as v1: text fields and single or grouped file objects. Kept open as in v1.json. Deleted files are excluded; removal-pending files remain. Each file entry carries fileId in every stage, as v1 (initiate-status.md, File ID before the file is held). Removal answers 404 until the file is held. Other remaining fields and values are unchanged."
+      },
+      "MappedStatusMetadata": {
+        "type": "object",
+        "description": "Upload metadata as v1: sbi, crn, frn, submissionId, uosr, type, reference and service. The internal journeyId is removed. The crn is the uploader's CRN, stored at initiate; it is not the submitter's CRN used in CRM events. Clients must mask the CRN or leave it out of their logs. Kept open as in v1.json; do not log the full payload."
+      },
+      "MappedUploaderStatusData": {
+        "type": "object",
+        "properties": {
+          "uploadStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "failure",
+              "held",
+              "removed",
+              "success"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "scanning",
+              "awaiting-callback",
+              "rejected-by-scanner",
+              "rejected-by-processor",
+              "held",
+              "removal-pending",
+              "removed",
+              "accepted",
+              "published",
+              "delivery-failed"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "errorType": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "errorType"
+              ]
+            },
+            "description": "null for held, removal-pending, removed, accepted and published. delivery-failed carries exactly one {field: delivery, errorType: permanent-failure} entry."
+          },
+          "form": {
+            "$ref": "#/components/schemas/CdpStatusForm"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/MappedStatusMetadata"
+          }
+        },
+        "required": [
+          "uploadStatus",
+          "stage",
+          "errors",
+          "form",
+          "metadata"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "pending"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "scanning",
+                  "awaiting-callback",
+                  "removal-pending"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "failure"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "rejected-by-scanner",
+                  "rejected-by-processor",
+                  "delivery-failed"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "held"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "held"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "removed"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "removed"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "success"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "accepted",
+                  "published"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "UploaderStatusSuccessResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappedUploaderStatusData"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "SubmissionPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Exactly two fields, with no file list. CRN identifies the signed-in submitter, not an uploader.",
+        "properties": {
+          "submissionId": {
+            "$ref": "#/components/schemas/UuidV4"
+          },
+          "crn": {
+            "$ref": "#/components/schemas/Crn"
+          }
+        },
+        "required": [
+          "submissionId",
+          "crn"
+        ]
+      },
+      "SubmissionResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "submissionId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "alreadySubmitted": {
+                "type": "boolean",
+                "description": "False on the first successful submission, true on a repeat."
+              },
+              "filesReleased": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Fixed list in SFD's recorded order, unchanged on repeats. No CRN or SBI is returned.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fileId": {
+                      "$ref": "#/components/schemas/UuidV4"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "fileId",
+                    "fileName"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "submissionId",
+              "alreadySubmitted",
+              "filesReleased"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "RemovalResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "submissionId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "fileId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "deleted": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "submissionId",
+              "fileId",
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "BlobResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "description": "S3 presigned URL. Expires after S3_PRESIGNED_URL_EXPIRY_SECONDS (default 300). Signing checks the saved file state, not object existence. Never log this URL."
+              }
+            },
+            "required": [
+              "url"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid path or payload. Nothing changes. Validation failures also include validation.source and validation.keys.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BadRequest"
+            },
+            "example": {
+              "statusCode": 400,
+              "error": "Bad Request",
+              "message": "submissionId must be a valid UUID v4",
+              "validation": {
+                "source": "payload",
+                "keys": [
+                  "submissionId"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "BadRequestPath": {
+        "description": "Invalid path parameter. The route has no body. Nothing changes. Validation failures also include validation.source and validation.keys.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BadRequest"
+            },
+            "example": {
+              "statusCode": 400,
+              "error": "Bad Request",
+              "message": "submissionId must be a valid UUID v4",
+              "validation": {
+                "source": "params",
+                "keys": [
+                  "submissionId"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid bearer token. Produces the auth failure audit event, as v1.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "description": "v1 error envelope; authentication middleware may add attributes.",
+              "properties": {
+                "statusCode": {
+                  "type": "integer",
+                  "enum": [
+                    401
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "attributes": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "statusCode",
+                "error",
+                "message"
+              ]
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Calling system is not authorised for this endpoint. Does not reveal whether an application or file exists. Produces the auth failure audit event.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "submissionId cannot be used for this request. No machine-readable code and no disclosure of another SBI.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "statusCode": 409,
+              "error": "Conflict",
+              "message": "submissionId cannot be used for this request"
+            }
+          }
+        }
+      },
+      "FileNotFound": {
+        "description": "No eligible file under the path SBI, submissionId and fileId. Unknown and out-of-scope files have the same response.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "statusCode": 404,
+              "error": "Not Found",
+              "message": "fileId was not found"
+            }
+          }
+        }
+      },
+      "BadGateway": {
+        "description": "CDP Uploader failed, as v1.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "GatewayTimeout": {
+        "description": "CDP Uploader timed out, as v1.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/v2/uploader/initiate": {
+      "post": {
+        "tags": [
+          "uploader"
+        ],
+        "summary": "Initiate an upload (draft)",
+        "operationId": "postApiV2UploaderInitiate",
+        "description": "Source: docs/contracts/v2/initiate-status.md. One application has one submissionId and SBI, and may have many uploads. Each accepted request creates a new single-use session; repeats are not deduplicated. Different reference or CRN values are accepted and stored as received. The submitter's CRN, not any upload's CRN, is sent to CRM on submission. A different SBI or an already submitted application produces the same 409 with no code. The proposed per-application serialisation also refuses initiate during submission. No endpoint is implemented by this draft; type and deduplication remain open.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiatePayload"
+              },
+              "example": {
+                "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                "sbi": 899000001,
+                "crn": 9990000001,
+                "frn": 9990000002,
+                "reference": "GRANT-2026-0001",
+                "service": "grants-ui",
+                "uosr": "800000001_submission-123",
+                "type": "CS_Agreement_Evidence",
+                "redirect": "/upload-complete"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload session created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiateSuccessResponse"
+                },
+                "example": {
+                  "data": {
+                    "uploadId": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
+                    "uploadUrl": "https://cdp-uploader.test.cdp-int.defra.cloud/upload-and-scan/9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
+                    "statusUrl": "/api/v2/sbi/899000001/submissions/550e8400-e29b-41d4-a716-446655440000/uploads/9fcaabe5-77ec-44db-8356-3a6e8dc51b13/status"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "description": "The upload session could not be saved, as v1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
+        }
+      }
+    },
+    "/api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}/status": {
+      "get": {
+        "tags": [
+          "uploader"
+        ],
+        "summary": "Read upload status (draft)",
+        "operationId": "getApiV2SbiSbiSubmissionsSubmissionidUploadsUploadidStatus",
+        "description": "Source: docs/contracts/v2/initiate-status.md. The SBI-scoped path and removal stages remain open. No request body. A failure to read the saved session returns 503 and CDP Uploader is not called. SFD matches the saved session's SBI and submissionId before calling CDP Uploader; unknown or mismatched sessions return the same 404. Scope mismatch logs upload_status_scope_mismatch and increments a metric, with no CRN and no audit event. Before submission: after a clean saved callback and with no rejected files, removal-pending takes priority over held; removed means every file was deleted, not an empty session. Deleted files are excluded from form; pending removals remain. Form entries carry fileId in every stage, as v1; removal answers 404 until the file is held. After submission, deleted files are excluded and the worst remaining file decides: delivery-failed, then accepted, then published. An all-deleted upload stays removed even if other uploads are submitted. Published means SNS accepted every remaining event, not that CRM created a case. No accepted/published/delivery-failed stage occurs before submission, and a released file never returns to held.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Sbi"
+          },
+          {
+            "$ref": "#/components/parameters/SubmissionId"
+          },
+          {
+            "$ref": "#/components/parameters/UploadId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status returned, including removal-pending and removed (not 404).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploaderStatusSuccessResponse"
+                },
+                "examples": {
+                  "scanning": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "pending",
+                        "stage": "scanning",
+                        "errors": null,
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "evidence.pdf",
+                            "contentType": "application/pdf",
+                            "fileStatus": "pending"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "rejectedByScanner": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "failure",
+                        "stage": "rejected-by-scanner",
+                        "errors": [
+                          {
+                            "field": "evidence.pdf",
+                            "errorType": "FILE_TOO_LARGE"
+                          }
+                        ],
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440003",
+                            "filename": "evidence.pdf",
+                            "contentType": "application/pdf",
+                            "fileStatus": "rejected",
+                            "hasError": true
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "held": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "held",
+                        "stage": "held",
+                        "errors": null,
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "field-map.png",
+                            "contentType": "image/png",
+                            "fileStatus": "complete"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "removalPending": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "pending",
+                        "stage": "removal-pending",
+                        "errors": null,
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "field-map.png",
+                            "contentType": "image/png",
+                            "fileStatus": "complete"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "removed": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "removed",
+                        "stage": "removed",
+                        "errors": null,
+                        "form": {},
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "accepted": {
+                    "summary": "Submitted; SFD has not yet published every remaining event",
+                    "value": {
+                      "data": {
+                        "uploadStatus": "success",
+                        "stage": "accepted",
+                        "errors": null,
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "field-map.png",
+                            "contentType": "image/png",
+                            "fileStatus": "complete"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "published": {
+                    "summary": "SNS accepted every remaining event; not confirmation of a CRM case",
+                    "value": {
+                      "data": {
+                        "uploadStatus": "success",
+                        "stage": "published",
+                        "errors": null,
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "field-map.png",
+                            "contentType": "image/png",
+                            "fileStatus": "complete"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  },
+                  "deliveryFailed": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "failure",
+                        "stage": "delivery-failed",
+                        "errors": [
+                          {
+                            "field": "delivery",
+                            "errorType": "permanent-failure"
+                          }
+                        ],
+                        "form": {
+                          "file-upload-1": {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "filename": "field-map.png",
+                            "contentType": "image/png",
+                            "fileStatus": "complete"
+                          }
+                        },
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Unknown upload, including a session under another SBI or application. No data is disclosed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "Not Found",
+                  "message": "uploadId was not found"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "description": "SFD could not read the saved upload session. CDP Uploader is not called. Retry the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "Service Unavailable",
+                  "message": "Status could not be read"
+                }
+              }
+            }
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
+        }
+      }
+    },
+    "/api/v2/sbi/{sbi}/submissions": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "Submit an application's documents (draft)",
+        "operationId": "postApiV2SbiSbiSubmissions",
+        "description": "Source: docs/contracts/v2/submission.md. Method, path, envelope, codes and check order remain open. SFD checks saved status records without calling CDP Uploader. Every upload must have a saved callback: held, rejected or removed is complete; an unused session still blocks submission. Pending removal blocks submission. In one atomic database operation, record submission with the submitter's CRN and fixed released list, and create one CRM outbox entry per held file. Rejected/deleted files are never released. Submission, removal and initiate are serialised per application: a file is released or deleted, never both. Checks: auth, validation, application/SBI scope, inconsistent saved SBI, already submitted, removal pending, uploads incomplete, no releasable file. A repeat returns the original file list even with a different CRN; no new outbox/audit events or CRN change. First success audits document/released per file with SBI and submitter CRN (action name open). CRM delivery is asynchronous, with correlationId=submissionId, filesInBatch=released count, and the submitter's CRN on every event. See docs/asyncapi/v2.yaml. Reopening and resubmission are out of scope.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Sbi"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionPayload"
+              },
+              "example": {
+                "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                "crn": 9990000001
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submission recorded, or original result returned for a repeat. Does not confirm SNS or CRM receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                },
+                "examples": {
+                  "firstSubmission": {
+                    "value": {
+                      "data": {
+                        "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                        "alreadySubmitted": false,
+                        "filesReleased": [
+                          {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440001",
+                            "fileName": "evidence.pdf"
+                          },
+                          {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "fileName": "field-map.png"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "repeatSubmission": {
+                    "value": {
+                      "data": {
+                        "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                        "alreadySubmitted": true,
+                        "filesReleased": [
+                          {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440001",
+                            "fileName": "evidence.pdf"
+                          },
+                          {
+                            "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                            "fileName": "field-map.png"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No upload for the submissionId under the path SBI; same response for another SBI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "Not Found",
+                  "message": "submissionId was not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No files released. Inconsistent saved SBI is non-retryable and carries no code. Retry REMOVAL_IN_PROGRESS after removal returns 200, or UPLOADS_INCOMPLETE once every upload is complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RetryableSubmissionConflict"
+                    }
+                  ]
+                },
+                "examples": {
+                  "sbiConflict": {
+                    "value": {
+                      "statusCode": 409,
+                      "error": "Conflict",
+                      "message": "submissionId cannot be used for this request"
+                    }
+                  },
+                  "removalInProgress": {
+                    "value": {
+                      "statusCode": 409,
+                      "error": "Conflict",
+                      "message": "A document is being removed",
+                      "code": "REMOVAL_IN_PROGRESS"
+                    }
+                  },
+                  "uploadsIncomplete": {
+                    "value": {
+                      "statusCode": 409,
+                      "error": "Conflict",
+                      "message": "All uploads must be complete before submission",
+                      "code": "UPLOADS_INCOMPLETE"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Every upload was rejected or removed: no file can be released. No submission or CRM event is recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 422,
+                  "error": "Unprocessable Entity",
+                  "message": "No documents are available for submission"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation could not be completed. No partial release. Retry safely; an ambiguous commit returns the repeat response on retry. 503 only, per submission.md.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "Service Unavailable",
+                  "message": "Submission could not be completed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}": {
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Remove a document before submission (draft)",
+        "operationId": "deleteApiV2SbiSbiSubmissionsSubmissionidFilesFileid",
+        "description": "Source: docs/contracts/v2/removal.md. Path decided by SFD, as removal.md states. No request body. A first removal applies only to a held file after a clean saved callback. Scanning, awaiting-callback and rejected files return 404. Match SBI/submissionId/fileId together, then check already deleted before submitted: a repeated completed deletion returns 200 even after other files are submitted. Released files return 409. Mark removal-pending durably before S3 deletion; submission is blocked with REMOVAL_IN_PROGRESS until resolved. A retry continues pending removal. Unknown outcomes stay pending and are retried by SFD with bounded backoff and an alert on exhaustion. On an S3 4xx, if no earlier attempt had an unknown outcome, SFD restores held and returns 503. Otherwise SFD sends HeadObject: if the object exists it restores held; if the object is absent it saves the deleted state and returns 200; if HeadObject fails the outcome stays unknown. Return 200 only after S3 accepts deletion, or HeadObject finds no object, and deleted state is saved. No new read links while pending/deleted; existing links end on object deletion or expiry. Keep the deleted record so duplicate callbacks cannot revive it. Audit first success as document/deleted; audit refused 404/409 and failed 503 as document/failed with details.reason. Audit accounts hold the SBI only; the events carry no CRN. Repeated 200 creates no audit or CRM event.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Sbi"
+          },
+          {
+            "$ref": "#/components/parameters/SubmissionId"
+          },
+          {
+            "$ref": "#/components/parameters/FileId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion confirmed and saved, or already deleted. GrantsUI may remove the item from the farmer's list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalResponse"
+                },
+                "example": {
+                  "data": {
+                    "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                    "fileId": "123e4567-e89b-42d3-a456-426655440002",
+                    "deleted": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/FileNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "description": "Deletion could not be confirmed. Keep the item and retry. Unknown outcomes remain removal-pending and block submission. 503 only, per removal.md.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "Service Unavailable",
+                  "message": "Removal could not be completed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}/blob": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Read a document through a time-limited link (draft)",
+        "operationId": "getApiV2SbiSbiSubmissionsSubmissionidFilesFileidBlob",
+        "description": "Source: docs/contracts/v2/blob.md in PR #343 at 99a3903, in review. Path and final /blob segment remain open. No request body. Only GrantsUI may use this route. Match the saved file's SBI and submissionId, then refuse removal-pending or deleted files with 404. Scanning, awaiting-callback and rejected files also return 404. Held and released (accepted, published, delivery-failed) files may be read. Each successful request issues a new presigned URL and audits document/read with SBI and uploader CRN, not the reader's CRN. Audit publication failure does not alter the response. A refused 404 read sends no audit; scope mismatch logs file_read_scope_mismatch with identifiers and no CRN, and increments a metric. Auth failures use the auth audit; naming the document entity is proposed and open. CRM is assumed to retain GET /api/v1/blob/{fileId}, and whether CRM moves to this route is open; this draft does not change that route or the CRM event URL. Never log presigned URLs.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Sbi"
+          },
+          {
+            "$ref": "#/components/parameters/SubmissionId"
+          },
+          {
+            "$ref": "#/components/parameters/FileId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Time-limited link for a held or released file. Does not verify that the S3 object exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlobResponse"
+                },
+                "example": {
+                  "data": {
+                    "url": "https://example.test/bucket/key?X-Amz-Expires=300&X-Amz-Signature=example"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/FileNotFound"
+          },
+          "503": {
+            "description": "Could not read the file record or create the link. Retry the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "Service Unavailable",
+                  "message": "The file link could not be issued"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
