@@ -331,6 +331,32 @@ describe('GET /api/v1/uploader/status/{uploadId} — successful responses', () =
     expect(response.result.data.form['file-field'].detectedContentType).toBe(detectedContentType)
   })
 
+  test('GET returns 200 for lower-case Excel macroenabled detectedContentType', async () => {
+    const detectedContentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+
+    mockHttpClient.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...mockReadyResponse,
+        form: {
+          'file-field': {
+            ...completeFile,
+            detectedContentType
+          }
+        }
+      })
+    })
+
+    const response = await server.inject({
+      method: 'GET',
+      url: `/api/v1/uploader/status/${validUploadId}`
+    })
+
+    expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_OK)
+    expect(response.result.data.form['file-field'].detectedContentType).toBe(detectedContentType)
+  })
+
   test('returns indexed form keys for grouped file fields', async () => {
     mockHttpClient.mockResolvedValue({
       ok: true,

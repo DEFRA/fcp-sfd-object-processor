@@ -198,6 +198,39 @@ describe('POST to the /api/v1/callback route', async () => {
       expect(outboxEntry).toBeDefined()
     })
 
+    test('should save lower-case Excel macroenabled detectedContentType instead of a validation failure', async () => {
+      const sourceFile = mockScanAndUploadResponseSingleFile.form['single-file']
+      const detectedContentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+      const payload = {
+        ...mockScanAndUploadResponseSingleFile,
+        form: {
+          'excel-file': {
+            ...sourceFile,
+            detectedContentType
+          }
+        }
+      }
+
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/callback',
+        payload
+      })
+
+      const persistedMetadata = await db.collection(metadataCollection)
+        .findOne({ 'file.fileId': sourceFile.fileId })
+      const validatedStatus = await db.collection(statusCollection)
+        .findOne({ fileId: sourceFile.fileId, validated: true })
+      const validationFailureStatus = await db.collection(statusCollection)
+        .findOne({ fileId: sourceFile.fileId, validated: false })
+
+      expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_CREATED)
+      expect(persistedMetadata).not.toBeNull()
+      expect(persistedMetadata.raw.detectedContentType).toBe(detectedContentType)
+      expect(validatedStatus).toBeDefined()
+      expect(validationFailureStatus).toBeNull()
+    })
+
     test('should save a plain text file with no detectedContentType (CDP Uploader cannot detect MIME type from magic bytes for text/plain)', async () => {
       const payload = {
         ...mockScanAndUploadResponse,
