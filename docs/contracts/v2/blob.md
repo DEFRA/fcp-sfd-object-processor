@@ -27,10 +27,10 @@ v1 does not change. Decision of 2026-12-16 by the SFD lead developer.
 ## Common rules
 
 - **Authentication.** Bearer JWT, as v1. Only GrantsUI's Cognito client ID is accepted. Any other caller receives `403`.
-- **Enforcement.** Today SFD gives every allowlisted Cognito client the same scope on every authenticated route. Refusing GrantsUI on v1, and other callers on v2, needs the auth plugin change described in [Access rules](README.md#access-rules).
+- **Enforcement.** SFD accepts a Cognito token when its `client_id` is in `AUTH_COGNITO_CLIENT_IDS` (`src/plugins/auth/cognito-options.js:26-30`, `src/config/auth.js:35-41`), and gives every accepted token the same scope (`src/plugins/auth/create-auth-strategy.js:107-109`). Refusing GrantsUI on v1, and other callers on v2, needs a change to the auth plugin. That change belongs to the work that builds the v2 endpoints.
 - **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }` (`src/api/v1/schemas/responses.js`). Validation errors also carry `validation` (`source`, `keys`). No message contains a CRN or SBI.
 - **Scope.** SFD serves a file only under the SBI and `submissionId` saved at initiate for the upload that holds it. The path values are a check against the saved values, not a second source of them.
-- **Logs.** As the [logging rules](README.md#logging-rules) of the v2 contract: logs may hold the SBI, `submissionId` and file IDs; a CRN is masked or not logged; file names are not logged. The presigned URL is not logged, because anyone who holds it can read the file until it expires.
+- **Logs.** As [removal.md](removal.md#common-rules) and [submission.md](submission.md#common-rules): logs may hold the SBI, `submissionId` and file IDs. A CRN in a log is masked. A full CRN is never logged. File names are not logged. The presigned URL is not logged, because anyone who holds it can read the file until it expires.
 
 ## Read a file
 
@@ -57,15 +57,15 @@ A value that breaks these rules returns `400`. A path with no SBI does not match
 
 ### Which files can be read
 
-SFD saves a file record, with its S3 reference, only when CDP Uploader's clean callback arrives. v1 finds that record by `fileId` alone (`src/repos/metadata.js:10-22`). v2 also compares the record's SBI and `submissionId` with the path. The outcome for each stage in [initiate-status.md](initiate-status.md#status) is:
+SFD saves a file record, with its S3 reference, only when CDP Uploader's clean callback arrives. v1 finds that record by `fileId` alone (`src/repos/metadata.js:10-22`). v2 also compares the record's SBI and `submissionId` with the path. The stages are those in [initiate-status.md](initiate-status.md#status). A stage belongs to the upload, but SFD decides the outcome from the state of the file named in the request, as removal does ([removal.md](removal.md#which-files-can-be-removed)). For example, an upload with one removal-pending file and one held file reports `removal-pending`: the held file can be read and the removal-pending file cannot. The outcome for a file in each stage is:
 
 | Stage of the file | What SFD holds | Read |
 |---|---|---|
-| `scanning`, `awaiting-callback` | No file record. Status shows no `fileId` at these stages ([initiate-status.md](initiate-status.md#no-file-id-before-the-file-is-held)). | `404`. |
+| `scanning`, `awaiting-callback` | No file record. Status shows the `fileId` in `form` at these stages, as v1 ([initiate-status.md](initiate-status.md#file-id-before-the-file-is-held)), but SFD holds nothing to serve. | `404`. |
 | `rejected-by-scanner`, `rejected-by-processor` | A status record only. No file record and no S3 reference. | `404`. A rejected file is never served. |
 | `held` | A file record and the object in S3. | `200` with a link. |
-| removal-pending | A file record marked removal-pending ([removal.md](removal.md#failed-delete-and-retry)). | `404`. SFD issues no new link from the moment the file is marked removal-pending. |
-| removed | A deleted file record ([removal.md](removal.md#the-deleted-file-record)). | `404`. |
+| `removal-pending` | A file record marked removal-pending ([removal.md](removal.md#failed-delete-and-retry)). The file stays in the status `form` until SFD confirms the deletion ([initiate-status.md](initiate-status.md#removed-files)). | `404`. SFD issues no new link from the moment the file is marked removal-pending. |
+| `removed` | A deleted file record ([removal.md](removal.md#the-deleted-file-record)). | `404`. |
 | `accepted`, `published`, `delivery-failed` | A released file record and the object in S3. | `200` with a link. |
 
 ### Response
@@ -94,7 +94,7 @@ A link already given out works until it expires or the object is deleted ([remov
 | 404 | SFD has no file it may serve for this `fileId` under the path SBI and `submissionId`. The response is the same for an unknown file, a file under another application or SBI, a file whose clean callback is not saved, a rejected file, and a file that is removal-pending or removed. | Do not offer the file to the farmer. | `fileId was not found` |
 | 503 | SFD could not read the file record or could not make the link. v1 answers these with `500` (`src/api/v1/blobs/index.js:56-61`); v2 answers `503`, as removal and submission do. | Request the link again. | `The file link could not be issued` |
 
-A failure of the database or S3 returns `503`, the same code as removal ([removal.md](removal.md#status-codes-and-errors)) and submission ([submission.md](submission.md)). Decision of 2026-12-16 by the SFD lead developer.
+A failure of the database or S3 returns `503`, the same code as removal ([removal.md](removal.md#status-codes-and-errors)) and submission ([submission.md](submission.md#status-codes-and-errors)). Decision of 2026-12-16 by the SFD lead developer.
 
 ### Order of checks
 
@@ -126,7 +126,7 @@ An auth failure (`401` or `403`) produces the auth failure audit event. On the v
 
 ## CRM and the v1 blob route
 
-**Assumption** (SFD, 2026-12-16): CRM keeps fetching files through `GET /api/v1/blob/{fileId}`. The `url` in the v2 CRM document event therefore stays on the v1 route ([crm-event.md](crm-event.md), [`v2.yaml`](../../asyncapi/v2.yaml)). The v1 blob exception remains: for a removal-pending or removed v2 file, the v1 route returns `404` and issues no link (V2 Questions, "Blob link for a removed file", 2026-12-15).
+**Assumption** (SFD, 2026-12-16): CRM keeps fetching files through `GET /api/v1/blob/{fileId}`. The `url` in the v2 CRM document event therefore stays on the v1 route ([crm-event.md](crm-event.md#example-events)). The v1 blob exception remains: for a removal-pending or removed v2 file, the v1 route returns `404` and issues no link (V2 Questions, "Blob link for a removed file", 2026-12-15).
 
 **Open:** whether CRM should move to the v2 read route. That would conflict with the decision of 2026-12-16 that the v2 routes accept GrantsUI's client ID only.
 
