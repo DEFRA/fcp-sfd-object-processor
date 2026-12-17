@@ -18,13 +18,24 @@ Runtime code and both v1 integrations remain unchanged.
   It is not the number in one upload callback. It is the intended release
   count, not proof that CRM received every file. CRM accepts only a positive
   integer when this field is present.
-- Every event carries the first document type declared among the files
-  released for the application, as `data.crm.caseType`. Later declared types
-  are not sent. The declared types are inputs to SFD. They are not fields in
-  the event's `data`.
+- Every event of the application carries one document type as
+  `data.crm.caseType`: the type declared at the initiate of the earliest upload
+  of the application that has a released file. Types declared on other uploads
+  are not sent. The declared types are inputs to SFD. They are
+  not fields in the event's `data`.
+- One type per application gives one type per CRM case, as in v1, where a case
+  comes from one upload and its events share that upload's type
+  (`src/api/v1/callback/index.js:30`,
+  `src/messaging/outbound/crm/doc-upload/build-document-upload-message-batch.js:29`).
+  The case queue does not depend on the
+  order in which CRM processes the events. Decision of 2026-12-16 by the SFD
+  lead developer.
 - Every event carries the submitter's CRN as `data.crn`. It does not carry the
   CRN of the person who uploaded an individual file. The application's SBI,
-  reference, and `submissionId` are the same across its events.
+  FRN, reference, and `submissionId` are the same across its events.
+- The FRN and reference are those sent on the application's first upload, the
+  earliest initiate. SFD does not check that later uploads send the same values.
+  Decision of 2026-12-16 by the SFD lead developer.
 - The submitter's CRN is the case contact and the SBI is the organisation.
   Agents have contact records in CRM and follow the same rule. Agreed by CRM
   support on 2026-12-10 and recorded in the
@@ -56,14 +67,15 @@ the submitter's CRN, and that day's date:
 The application is submitted by CRN `9990000003`. Two files are released
 for it:
 
-| File | Uploaded by (CRN) | Declared type | Order declared |
+| File | Uploaded by (CRN) | Declared type | Upload |
 |---|---|---|---|
 | soil-analysis.pdf | 9990000001 | GS_Water_Management_Claim_Evidence | 1 |
 | field-map.png | 9990000002 | CS_Agreement_Evidence | 2 |
 
-The two files declare different types. Both events carry the first declared
-type, `GS_Water_Management_Claim_Evidence`, whatever order they are delivered
-in. `CS_Agreement_Evidence` is not sent.
+The two files come from different uploads and declare different types.
+soil-analysis.pdf comes from the first upload. Both events carry its type,
+`GS_Water_Management_Claim_Evidence`, whatever order they are delivered in.
+`CS_Agreement_Evidence` is not sent.
 
 Both events describe files released for the same application. They have
 different file IDs and the same correlation ID, count, SBI, FRN, submitter's CRN,

@@ -11,7 +11,7 @@ All values in the examples are made up.
 - Authentication: bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
 - Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). Messages never contain a CRN.
 - One application has one `submissionId` (UUID v4), sent on every initiate. An application has many uploads; each initiate creates one upload.
-- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
+- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference`, `frn` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
 
 ## Initiate
 
@@ -204,6 +204,12 @@ After submission, deleted files take no part in the worst file rule in [Stages a
 `errors` is `null` for `removal-pending` and `removed`. Status returns `200` for both; `404` means an unknown upload, not a deleted file.
 
 These rules cover every removal. Only a file whose callback is saved with no failure can be removed. Removal during scanning or while awaiting the callback returns `404` and changes nothing ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal").
+
+An upload that reports `removed` counts as complete for submission and does not block it ([submission.md](submission.md#what-must-be-complete)).
+
+### File ID before the file is held
+
+Each `form` entry carries `fileId` in every stage, as v1. A file can be removed only once it is held; before then removal returns `404` ([removal.md](removal.md#which-files-can-be-removed)). No file is removed during its scan, so the upload's first callback is always saved before any removal. A later callback for a removed file can only be a duplicate, and SFD keeps the file deleted ([removal.md](removal.md#the-deleted-file-record)).
 
 ### Status codes and errors
 
