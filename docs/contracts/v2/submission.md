@@ -70,7 +70,7 @@ Two cases leave an upload with no record that SFD can join to its session, so th
 
 A session that never receives a file has no callback and so is not complete. **Open:** whether submission ignores an upload session that never received a file, for example one left by a repeated initiate (FLS1-261 lists this question against FLS1-257 and FLS1-258). Until agreed, such a session blocks submission. SFD offers GrantsUI a v2 endpoint to cancel an upload session that has received no file, so that a stray session can be cleared (V2 Questions, proposed by SFD on 2026-12-15).
 
-Only a file whose callback is saved with no failure can be removed, so removal never affects whether an upload is complete ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal"). Before the file is held, status gives GrantsUI no `fileId` to remove ([initiate-status.md](initiate-status.md#no-file-id-before-the-file-is-held)).
+Only a file whose callback is saved with no failure can be removed, so removal never affects whether an upload is complete ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal").
 
 SFD also rejects the submission with `409` while any file of the application is being removed (see [File removal during submission](#file-removal-during-submission)).
 

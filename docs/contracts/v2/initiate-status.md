@@ -131,7 +131,7 @@ The SBI and the `submissionId` are in the path, as in submission and removal. Th
 
 A value that breaks these rules returns `400`. A path with no SBI does not match the route and returns `404`.
 
-The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)) and leaves out `fileId` before the file is held ([No file ID before the file is held](#no-file-id-before-the-file-is-held)).
+The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
 
 **Open:** the removal status rules below are an SFD proposal of 2026-12-16, awaiting GrantsUI agreement through FLS1-261. They add `removal-pending` and `removed`, leave deleted files out of `form`, and exclude deleted files when deciding the upload's stage.
 
@@ -207,13 +207,9 @@ These rules cover every removal. Only a file whose callback is saved with no fai
 
 An upload that reports `removed` counts as complete for submission and does not block it ([submission.md](submission.md#what-must-be-complete)).
 
-### No file ID before the file is held
+### File ID before the file is held
 
-**SFD decision of 2026-12-16, awaiting GrantsUI agreement through FLS1-261.**
-
-While the upload reports `scanning` or `awaiting-callback`, SFD leaves `fileId` out of each `form` entry. The other fields of the entry are as v1. GrantsUI therefore has no `fileId` to remove until the file is held.
-
-Removal applies only to a held file, as decided above. No file is removed during its scan, so the upload's first callback is always saved before any removal. A later callback for a removed file can only be a duplicate, and SFD keeps the file deleted ([removal.md](removal.md#the-deleted-file-record)).
+Each `form` entry carries `fileId` in every stage, as v1. A file can be removed only once it is held; before then removal returns `404` ([removal.md](removal.md#which-files-can-be-removed)). No file is removed during its scan, so the upload's first callback is always saved before any removal. A later callback for a removed file can only be a duplicate, and SFD keeps the file deleted ([removal.md](removal.md#the-deleted-file-record)).
 
 ### Status codes and errors
 
@@ -296,4 +292,3 @@ GET /api/v2/sbi/899000002/submissions/550e8400-e29b-41d4-a716-446655440000/uploa
 | Deduplication of a double initiate | GrantsUI | open |
 | Removal status: `pending` / `removal-pending`, `removed` / `removed`, and deleted files excluded from `form` and stage calculation | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
 | SBI and submissionId in the status path | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
-| No `fileId` in `form` before the file is held | GrantsUI (FLS1-261) | open (SFD decision of 2026-12-16) |
