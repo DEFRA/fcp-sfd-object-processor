@@ -1034,7 +1034,7 @@
             }
           },
           "403": {
-            "description": "Forbidden: authenticated caller does not have the required access scope",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1150,7 +1150,7 @@
             }
           },
           "403": {
-            "description": "Forbidden: authenticated caller does not have the required access scope",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1342,7 +1342,7 @@
             }
           },
           "403": {
-            "description": "Forbidden: authenticated caller does not have the required access scope",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1504,7 +1504,7 @@
             }
           },
           "403": {
-            "description": "Forbidden: authenticated caller does not have the required access scope",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
