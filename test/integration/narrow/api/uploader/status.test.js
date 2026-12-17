@@ -282,6 +282,55 @@ describe('GET /api/v1/uploader/status/{uploadId} — successful responses', () =
     expect(file.contentLength).toBe(completeFile.contentLength)
   })
 
+  test('returns success for a callback with lower-case macroenabled MIME types and preserves their values', async () => {
+    const uploadId = randomUUID()
+    const journeyId = randomUUID()
+    const fileId = randomUUID()
+    const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+    const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+    const responseFile = {
+      ...completeFile,
+      fileId,
+      contentType,
+      detectedContentType
+    }
+    const callbackPayload = buildCallbackPayload(journeyId, fileId, {
+      form: { 'file-field': responseFile }
+    })
+
+    await db.collection(sessionsCollection).insertOne(
+      buildSession(uploadId, journeyId, { submissionId: callbackPayload.metadata.submissionId })
+    )
+
+    const callbackResponse = await server.inject({
+      method: 'POST',
+      url: '/api/v1/callback',
+      payload: callbackPayload
+    })
+    expect(callbackResponse.statusCode).toBe(httpConstants.HTTP_STATUS_CREATED)
+
+    mockHttpClient.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...mockReadyResponse,
+        metadata: callbackPayload.metadata,
+        form: { 'file-field': responseFile }
+      })
+    })
+
+    const response = await server.inject({
+      method: 'GET',
+      url: `/api/v1/uploader/status/${uploadId}`
+    })
+
+    expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_OK)
+    expect(response.result.data.uploadStatus).toBe('success')
+    expect(response.result.data.stage).toBe('accepted')
+    expect(response.result.data.form['file-field'].contentType).toBe(contentType)
+    expect(response.result.data.form['file-field'].detectedContentType).toBe(detectedContentType)
+  })
+
   test('returns indexed form keys for grouped file fields', async () => {
     mockHttpClient.mockResolvedValue({
       ok: true,

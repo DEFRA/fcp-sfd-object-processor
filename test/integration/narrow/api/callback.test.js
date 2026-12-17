@@ -158,6 +158,46 @@ describe('POST to the /api/v1/callback route', async () => {
       })
     })
 
+    test('should persist lower-case macroenabled MIME types as a validated file', async () => {
+      const sourceFile = mockScanAndUploadResponseSingleFile.form['single-file']
+      const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+      const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+      const payload = {
+        ...mockScanAndUploadResponseSingleFile,
+        form: {
+          'macroenabled-file': {
+            ...sourceFile,
+            contentType,
+            detectedContentType
+          }
+        }
+      }
+
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/callback',
+        payload
+      })
+
+      const persistedMetadata = await db.collection(metadataCollection)
+        .findOne({ 'file.fileId': sourceFile.fileId })
+      const validatedStatus = await db.collection(statusCollection)
+        .findOne({ fileId: sourceFile.fileId, validated: true })
+      const validationFailureStatus = await db.collection(statusCollection)
+        .findOne({ fileId: sourceFile.fileId, validated: false })
+      const outboxEntry = await db.collection(outboxCollection)
+        .findOne({ 'payload.file.fileId': sourceFile.fileId })
+
+      expect(response.statusCode).toBe(httpConstants.HTTP_STATUS_CREATED)
+      expect(response.result.message).toBe('Metadata created')
+      expect(persistedMetadata.raw.contentType).toBe(contentType)
+      expect(persistedMetadata.raw.detectedContentType).toBe(detectedContentType)
+      expect(persistedMetadata.file.contentType).toBe(contentType)
+      expect(validatedStatus).toBeDefined()
+      expect(validationFailureStatus).toBeNull()
+      expect(outboxEntry).toBeDefined()
+    })
+
     test('should save a plain text file with no detectedContentType (CDP Uploader cannot detect MIME type from magic bytes for text/plain)', async () => {
       const payload = {
         ...mockScanAndUploadResponse,
