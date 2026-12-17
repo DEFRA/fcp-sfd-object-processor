@@ -4,11 +4,18 @@
 
 Part of the FLS1-255 contract work. This document defines the contract only; no v2 endpoint is built yet. v1 does not change. Submission, deletion and reopening are defined separately (FLS1-262, FLS1-246, FLS1-265) and are referred to here only where initiate and status depend on them.
 
+Related contracts:
+
+- [submission.md](submission.md): submission (FLS1-258).
+- [removal.md](removal.md): removal of a document before submission (FLS1-259).
+- [crm-event.md](crm-event.md): the CRM document event sent for each released file (FLS1-260).
+- [blob.md](blob.md): reading a file through a time-limited link (FLS1-262).
+
 All values in the examples are made up.
 
 ## Common rules
 
-- Authentication: bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
+- Authentication: bearer JWT, as v1. GrantsUI uses its own Cognito client ID. The v2 routes accept GrantsUI's client ID only, and any other caller receives `403`. GrantsUI's client ID is refused on every v1 route. Decision of 2026-12-16 by the SFD lead developer. Enforcing this needs a change to the auth plugin ([blob.md](blob.md#common-rules)).
 - Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). Messages never contain a CRN.
 - One application has one `submissionId` (UUID v4), sent on every initiate. An application has many uploads; each initiate creates one upload.
 - SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference`, `frn` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
@@ -139,7 +146,7 @@ The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal 
 
 SFD reads the session it saved at initiate for the `uploadId` and compares its SBI and `submissionId` with the path. If either differs, or SFD holds no session for the `uploadId`, SFD returns `404` and does not call CDP Uploader. The `404` is the same as for an `uploadId` that CDP Uploader does not know, so it does not reveal another business's upload. The path values are a check against the saved values, not a second source of them. The check stops a wrong `uploadId` from showing another business's file names and CRN. It gives no protection against the caller, which SFD trusts.
 
-A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-16.
+A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-16. The read route makes the same check and logs `blob_scope_mismatch` ([blob.md](blob.md#audit-and-logging)).
 
 ### Response
 

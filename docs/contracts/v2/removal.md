@@ -9,12 +9,13 @@ Related contracts:
 - [initiate-status.md](initiate-status.md): v2 initiate and status (FLS1-257).
 - [submission.md](submission.md): submission, and how it and removal share one file state ([FLS1-258](https://eaflood.atlassian.net/browse/FLS1-258)).
 - [crm-event.md](crm-event.md): the CRM document event sent for each released file (FLS1-260).
+- [blob.md](blob.md): reading a file through a time-limited link (FLS1-262).
 
 All values in the examples are made up.
 
 ## Common rules
 
-- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
+- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID. The v2 routes accept GrantsUI's client ID only, and any other caller receives `403`. GrantsUI's client ID is refused on every v1 route. Decision of 2026-12-16 by the SFD lead developer. Enforcing this needs a change to the auth plugin ([blob.md](blob.md#common-rules)).
 - **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). No message contains a CRN or SBI.
 - **What GrantsUI does.**
   - It sends the `submissionId` with the `fileId` on each removal. Agreed by GrantsUI (Ryan Hewitt) on 2026-12-08.
@@ -133,7 +134,7 @@ A removal-pending or deleted file is never released by submission and never publ
 
 ## Download links
 
-SFD issues no new download link for a file from the moment it is marked removal-pending. The blob route serves both v1 and v2 files. v1 files can't be removed, so they behave exactly as before. For a removal-pending or removed v2 file the route returns `404` and issues no link. [FLS1-246](https://eaflood.atlassian.net/browse/FLS1-246) makes this change to the blob route.
+SFD issues no new download link for a file from the moment it is marked removal-pending. The blob route serves both v1 and v2 files. v1 files can't be removed, so they behave exactly as before. For a removal-pending or removed v2 file the route returns `404` and issues no link. [FLS1-246](https://eaflood.atlassian.net/browse/FLS1-246) makes this change to the blob route. The v2 read route refuses the same files ([blob.md](blob.md#which-files-can-be-read)).
 
 A link already given out works until it expires or the object is deleted. Deleting the object ends it. Expiry is set by `S3_PRESIGNED_URL_EXPIRY_SECONDS`, 300 seconds by default.
 

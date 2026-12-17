@@ -23,7 +23,7 @@ v1 does not change, except for the removal exception in [CRM and the v1 blob rou
 
 ## Common rules
 
-- **Authentication.** Bearer JWT, as v1. Only GrantsUI's Cognito client ID is accepted. Any other caller receives `403`.
+- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID. The v2 routes accept GrantsUI's client ID only, and any other caller receives `403`. GrantsUI's client ID is refused on every v1 route. Decision of 2026-12-16 by the SFD lead developer.
 - **Enforcement.** SFD accepts a Cognito token when its `client_id` is in `AUTH_COGNITO_CLIENT_IDS` (`src/plugins/auth/cognito-options.js:26-30`, `src/config/auth.js:35-41`), and gives every accepted token the same scope (`src/plugins/auth/create-auth-strategy.js:107-109`). Refusing GrantsUI on v1, and other callers on v2, needs a change to the auth plugin. That change belongs to the work that builds the v2 endpoints.
 - **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }` (`src/api/v1/schemas/responses.js`). Validation errors also carry `validation` (`source`, `keys`). No message contains a CRN or SBI.
 - **Scope.** SFD serves a file only under the SBI and `submissionId` saved at initiate for the upload that holds it. The path values are a check against the saved values, not a second source of them.
