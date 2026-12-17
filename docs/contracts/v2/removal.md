@@ -83,9 +83,9 @@ SFD matches the file on `fileId`, `submissionId` and SBI together. CDP Uploader 
 | 401 / 403 | Missing, invalid or unauthorised token. `403` means only that GrantsUI's credentials lack permission for this endpoint. SFD never uses it to show that an application exists. | Correct the token. | As v1. |
 | 404 | SFD has no file for this `submissionId`, `fileId` and SBI. The response is the same for a missing file, a file under another application or SBI, a file whose upload is pending and a rejected upload. | If the upload's status is `rejected-by-scanner` or `rejected-by-processor`, SFD holds nothing to delete: take the item off the farmer's list without calling removal. Otherwise keep the item on the list, and request removal only for a file whose status is `held`. | `fileId was not found` |
 | 409 | The application is submitted, or the file is accepted, published or delivery-failed. No `code`. | Do not retry. Keep the item on the farmer's list, as it has been submitted or sent to CRM. | `submissionId cannot be used for this request` |
-| 503 | SFD could not confirm the deletion. | Keep the file on the farmer's list and request removal again. | `Removal could not be completed` |
+| 503 | SFD could not confirm the deletion. | Keep the file on the farmer's list and request removal again, at an interval and up to a limit agreed with GrantsUI. If GrantsUI stops, the file stays on the list and the farmer can try again. SFD's background retry still finishes the removal. | `Removal could not be completed` |
 
-**Open:** the caller actions for `404` on a rejected upload and for `503` are SFD proposals awaiting GrantsUI agreement through FLS1-261.
+**Open:** the caller actions for `404` on a rejected upload and for `503`, including the `503` retry interval and limit, are SFD proposals awaiting GrantsUI agreement through FLS1-261.
 
 The `409` carries no `code` and uses the standard `message` agreed for the initiate `409` on 2026-12-08, because no retry can make it succeed. It does not say whether the file was submitted or sent.
 

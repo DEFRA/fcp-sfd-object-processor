@@ -227,7 +227,7 @@ Submission stays refused with `REMOVAL_IN_PROGRESS` until one of these happens:
 
 The restore to `held` is decided under the same one at a time rule as submission. While the S3 outcome is ambiguous, the file stays removal pending and blocks submission (removal.md, Failed delete and retry, items 3 and 6). If the bounded retries run out, SFD raises a support alert and submission stays blocked until support resolves the file.
 
-GrantsUI needs no status call to learn the outcome. It retries the removal until the removal returns `200`. It does not retry the submission in a loop. A removal `503` keeps the file on the farmer's list (removal.md), so a submission made in the meantime gives an answer that matches that list:
+GrantsUI needs no status call to learn the outcome. It retries the removal, within the interval and limit in removal.md, until the removal returns `200`. It does not retry the submission in a loop. A removal `503` keeps the file on the farmer's list (removal.md), so a submission made in the meantime gives an answer that matches that list:
 
 - `409` `REMOVAL_IN_PROGRESS` while the outcome is unresolved;
 - the file released, if SFD restored it to `held`.
