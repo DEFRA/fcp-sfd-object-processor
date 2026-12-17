@@ -11,7 +11,7 @@ All values in the examples are made up.
 - Authentication: bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
 - Error bodies use the v1 shape: `{ "statusCode", "error", "message" }`. Validation errors also carry `validation` (`source`, `keys`). Messages never contain a CRN.
 - One application has one `submissionId` (UUID v4), sent on every initiate. An application has many uploads; each initiate creates one upload.
-- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
+- SFD checks that the SBI matches the application's SBI. SFD does **not** check that `reference`, `frn` or `crn` match between uploads of one application. Initiate stores each CRN as received. The CRN sent to CRM is not any upload's CRN: it is the submitter's CRN from submission (FLS1-258), which becomes the application's CRN and is sent on every file released.
 
 ## Initiate
 

@@ -55,7 +55,7 @@ Content-Type: application/json
 
 GrantsUI must not submit until every upload for the application is complete (recorded as agreed with GrantsUI on 2026-12-08 in the delivery scope).
 
-SFD checks this from its own saved status records. It makes no call to CDP Uploader at submission. An upload is complete when SFD has saved a status record for its callback. In the v2 status contract such an upload reports `held`, `rejected-by-scanner`, `rejected-by-processor` or `removed`. An upload that reports `removed` has nothing to release and does not block submission. An upload that reports `removal-pending` is not listed as complete: submission refuses it with `409` `REMOVAL_IN_PROGRESS` (see [File removal during submission](#file-removal-during-submission)). If any upload of the application is not complete, SFD rejects the submission with `409` and releases nothing.
+SFD checks this from its own saved status records. It makes no call to CDP Uploader at submission. An upload is complete when SFD has saved a status record for its callback. In the v2 status contract such an upload reports `held`, `rejected-by-scanner`, `rejected-by-processor`, `removal-pending` or `removed`. An upload that reports `removed` has nothing to release and does not block submission. An upload that reports `removal-pending` is complete, but submission refuses it with `409` `REMOVAL_IN_PROGRESS` before checking completeness (see [File removal during submission](#file-removal-during-submission)). If any upload of the application is not complete, SFD rejects the submission with `409` and releases nothing.
 
 SFD saves a status record for every callback it processes, keyed by the upload's `journeyId` as `correlationId` (`src/mappers/status.js:60-68`, `src/mappers/status.js:80-90`):
 

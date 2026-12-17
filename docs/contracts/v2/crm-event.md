@@ -19,13 +19,15 @@ Runtime code and both v1 integrations remain unchanged.
   count, not proof that CRM received every file. CRM accepts only a positive
   integer when this field is present.
 - Every event of the application carries one document type as
-  `data.crm.caseType`: the type declared at the initiate of the application's
-  first upload, the earliest initiate, that has a released file. Types declared
-  on later uploads are not sent. The declared types are inputs to SFD. They are
+  `data.crm.caseType`: the type declared at the initiate of the earliest upload
+  of the application that has a released file. Types declared on other uploads
+  are not sent. The declared types are inputs to SFD. They are
   not fields in the event's `data`.
 - One type per application gives one type per CRM case, as in v1, where a case
   comes from one upload and its events share that upload's type
-  (`src/api/v1/callback/index.js:30`). The case queue does not depend on the
+  (`src/api/v1/callback/index.js:30`,
+  `src/messaging/outbound/crm/doc-upload/build-document-upload-message-batch.js:29`).
+  The case queue does not depend on the
   order in which CRM processes the events. Decision of 2026-12-16 by the SFD
   lead developer.
 - Every event carries the submitter's CRN as `data.crn`. It does not carry the
