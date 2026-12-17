@@ -146,7 +146,7 @@ The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal 
 
 SFD reads the session it saved at initiate for the `uploadId` and compares its SBI and `submissionId` with the path. If either differs, or SFD holds no session for the `uploadId`, SFD returns `404` and does not call CDP Uploader. The `404` is the same as for an `uploadId` that CDP Uploader does not know, so it does not reveal another business's upload. The path values are a check against the saved values, not a second source of them. The check stops a wrong `uploadId` from showing another business's file names and CRN. It gives no protection against the caller, which SFD trusts.
 
-A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-16. The read route makes the same check and logs `blob_scope_mismatch` ([blob.md](blob.md#audit-and-logging)).
+A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `upload_status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-17. The read route makes the same check and logs `file_read_scope_mismatch` ([blob.md](blob.md#audit-and-logging)).
 
 ### Response
 
