@@ -17,12 +17,9 @@ All values in the examples are made up.
 
 The v2 routes accept GrantsUI's Cognito client ID only, and GrantsUI's client ID is refused on every v1 route (decision of 2026-12-16 by the SFD lead developer). GrantsUI therefore cannot use `GET /api/v1/blob/{fileId}`. This route gives GrantsUI a time-limited link to a file of its own application.
 
-The v1 route cannot serve GrantsUI without a change to v1, for two technical reasons:
+The v1 route cannot serve GrantsUI safely. v1 finds the file by `fileId` alone (`src/repos/metadata.js:10-22`), so a wrong `fileId` returns another business's file. v2 checks the SBI and `submissionId` in the path, as status, submission and removal do.
 
-- **Removed files.** v1 issues a link from the file record, which keeps its S3 reference after removal (`src/repos/metadata.js:10-22`). It would issue a link for a removed file, which fails when opened, and for a removal-pending file, which may still open. v2 checks the removal state and answers `404`.
-- **Ownership.** v1 finds the file by `fileId` alone, so a wrong `fileId` returns another business's file. v2 checks the SBI and `submissionId` in the path, as status, submission and removal do.
-
-v1 does not change. Decision of 2026-12-16 by the SFD lead developer.
+v1 does not change, except for the removal exception in [CRM and the v1 blob route](#crm-and-the-v1-blob-route). Decision of 2026-12-16 by the SFD lead developer.
 
 ## Common rules
 
@@ -120,7 +117,7 @@ A successful read produces one audit event, as v1 (`src/api/v1/blobs/index.js:43
 
 A failure to publish the audit event is logged and does not change the response, as v1.
 
-A refused read (`404`) shows no data and changes nothing, so it sends no audit event, as v1. When the file exists under another SBI or `submissionId`, SFD logs one warning with the path SBI, the `submissionId` and the `fileId`, and no CRN, as status does for its scope check ([initiate-status.md](initiate-status.md#matching-the-upload-to-the-application)). **Open:** the `event.type` of that warning and whether it increments a metric.
+A refused read (`404`) shows no data and changes nothing, so it sends no audit event, as v1. When the file exists under another SBI or `submissionId`, SFD logs one warning with `event.type` `blob_scope_mismatch`, the path SBI, the `submissionId` and the `fileId`, and no CRN. It also increments a metric that an alert can watch, as status does for its scope check ([initiate-status.md](initiate-status.md#matching-the-upload-to-the-application)). A `fileId` that SFD holds no file record for is not a mismatch and is not counted. Decision of 2026-12-17.
 
 An auth failure (`401` or `403`) produces the auth failure audit event. On the v1 blob route that event names the document, because the file ID is in the path (`src/plugins/auth/index.js:42`, [audit-events.md](../../audit-events.md#entityid-convention)). **Proposed:** the v2 read route does the same. **Open.**
 
@@ -132,7 +129,7 @@ An auth failure (`401` or `403`) produces the auth failure audit event. On the v
 
 ## Worked examples
 
-All examples use the application `550e8400-e29b-41d4-a716-446655440000`, tied at initiate to SBI `899000001`. The file `123e4567-e89b-42d3-a456-426655440002` (`field-map.png`) is `held` unless stated.
+All examples use the application `550e8400-e29b-41d4-a716-446655440000`, tied at initiate to SBI `899000001`. The file `123e4567-e89b-42d3-a456-426655440002` (`field-map.png`) is `held` unless stated. The file `123e4567-e89b-42d3-a456-426655440003` belongs to the same application and is in an upload that is `scanning` or rejected.
 
 ### 1. Read a held file
 
@@ -150,7 +147,7 @@ GET /api/v2/sbi/899000002/submissions/550e8400-e29b-41d4-a716-446655440000/files
 → 404 { "statusCode": 404, "error": "Not Found", "message": "fileId was not found" }
 ```
 
-The response is the same as for a file that does not exist. SFD logs a warning with no CRN.
+The response is the same as for a file that does not exist. SFD logs a `blob_scope_mismatch` warning with no CRN and increments the metric.
 
 ### 3. A file being removed, or removed
 
@@ -192,7 +189,7 @@ GrantsUI's client ID is refused on every v1 route.
 |---|---|---|
 | The path `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}/blob`, and the name of its final segment | GrantsUI (FLS1-261) | open (SFD proposal of 2026-12-16) |
 | Failure code | SFD | `503`, as removal and submission. Decision of 2026-12-16 by the SFD lead developer. |
-| `event.type` and metric for a refused read under another SBI or `submissionId` | SFD | open |
+| `event.type` and metric for a refused read under another SBI or `submissionId` | SFD | `blob_scope_mismatch`, and a metric that an alert can watch, as status. Decision of 2026-12-17. |
 | Auth failure audit names the document on the v2 read route, as on the v1 blob route | SFD | open (proposed) |
 | Whether GrantsUI reads files after submission | SFD | Yes. A released file can be read after submission. Decision of 2026-12-16 by the SFD lead developer. |
 | Whether CRM moves to the v2 read route | SFD and CRM support | open. Assumed not: CRM keeps the v1 route. |
