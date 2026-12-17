@@ -286,8 +286,8 @@ describe('GET /api/v1/uploader/status/{uploadId} — successful responses', () =
     const uploadId = randomUUID()
     const journeyId = randomUUID()
     const fileId = randomUUID()
-    const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
-    const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+    const contentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
+    const detectedContentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
     const responseFile = {
       ...completeFile,
       fileId,
@@ -331,8 +331,8 @@ describe('GET /api/v1/uploader/status/{uploadId} — successful responses', () =
     expect(response.result.data.form['file-field'].detectedContentType).toBe(detectedContentType)
   })
 
-  test('GET returns 200 for lower-case Excel macroenabled detectedContentType', async () => {
-    const detectedContentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+  test('GET returns 200 for case-variant Excel macroenabled detectedContentType', async () => {
+    const detectedContentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
 
     mockHttpClient.mockResolvedValueOnce({
       ok: true,

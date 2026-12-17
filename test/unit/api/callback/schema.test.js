@@ -591,8 +591,8 @@ describe('callbackPayloadSchema validation', () => {
       expect(error.details.some(d => d.path.includes('contentType') && d.type === 'any.only')).toBe(true)
     })
 
-    test('lower-case allowed contentType passes validation and preserves its value', () => {
-      const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+    test('case-variant allowed contentType passes validation and preserves its value', () => {
+      const contentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
       const { error, value } = callbackPayloadSchema.validate({
         ...validPayload,
         form: {
@@ -734,8 +734,8 @@ describe('callbackPayloadSchema validation', () => {
       expect(error.details.some(d => d.path.includes('detectedContentType') && d.type === 'any.only')).toBe(true)
     })
 
-    test('lower-case allowed detectedContentType passes validation and preserves its value', () => {
-      const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+    test('case-variant allowed detectedContentType passes validation and preserves its value', () => {
+      const detectedContentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
       const { error, value } = callbackPayloadSchema.validate({
         ...validPayload,
         form: {

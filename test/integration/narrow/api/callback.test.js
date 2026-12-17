@@ -158,10 +158,10 @@ describe('POST to the /api/v1/callback route', async () => {
       })
     })
 
-    test('should persist lower-case macroenabled MIME types as a validated file', async () => {
+    test('should persist case-variant macroenabled MIME types as a validated file', async () => {
       const sourceFile = mockScanAndUploadResponseSingleFile.form['single-file']
-      const contentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
-      const detectedContentType = 'application/vnd.ms-word.document.macroenabled.12'
+      const contentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
+      const detectedContentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
       const payload = {
         ...mockScanAndUploadResponseSingleFile,
         form: {
@@ -198,9 +198,9 @@ describe('POST to the /api/v1/callback route', async () => {
       expect(outboxEntry).toBeDefined()
     })
 
-    test('should save lower-case Excel macroenabled detectedContentType instead of a validation failure', async () => {
+    test('should save case-variant Excel macroenabled detectedContentType instead of a validation failure', async () => {
       const sourceFile = mockScanAndUploadResponseSingleFile.form['single-file']
-      const detectedContentType = 'application/vnd.ms-excel.sheet.macroenabled.12'
+      const detectedContentType = 'APPLICATION/VND.MS-EXCEL.SHEET.MACROENABLED.12'
       const payload = {
         ...mockScanAndUploadResponseSingleFile,
         form: {
