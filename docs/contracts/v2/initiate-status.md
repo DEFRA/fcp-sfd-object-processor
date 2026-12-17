@@ -203,7 +203,7 @@ After submission, deleted files take no part in the worst file rule in [Stages a
 
 `errors` is `null` for `removal-pending` and `removed`. Status returns `200` for both; `404` means an unknown upload, not a deleted file.
 
-These rules cover removal after a clean callback is saved. Removal during scanning or while awaiting the callback is a separate open decision: [submission.md](submission.md) proposes accepting it, while [removal.md](removal.md#which-files-can-be-removed) refuses it.
+These rules cover every removal. Only a file whose callback is saved with no failure can be removed. Removal during scanning or while awaiting the callback returns `404` and changes nothing ([removal.md](removal.md#which-files-can-be-removed)). Decided by SFD on 2026-12-16 (V2 Questions, "GrantsUI status read before removal").
 
 ### Status codes and errors
 
