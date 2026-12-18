@@ -9,6 +9,7 @@ Related contracts:
 - [initiate-status.md](initiate-status.md): v2 initiate and status (FLS1-257).
 - [removal.md](removal.md): removal of a document before submission (FLS1-259).
 - [crm-event.md](crm-event.md): the CRM document event sent for each released file (FLS1-260).
+- [blob.md](blob.md): reading a file through a time-limited link (FLS1-262).
 
 All values in the examples are made up. CRNs are test values. No example contains a real CRN or SBI.
 
@@ -19,7 +20,7 @@ All values in the examples are made up. CRNs are test values. No example contain
 - **Trust in the caller.** SFD authenticates the calling system, not the person. It trusts GrantsUI to send the CRN of the signed in user who submits and does not check that the CRN belongs to that person or business.
 - **The submitter's CRN.** The request CRN is the application's CRN. SFD sends it on every file released. SFD never takes it from an upload's CRN. CRM support confirm the submitter's CRN as the case contact, with the SBI as the organisation (decision of 2026-12-10).
 - **One decision at a time per application.** SFD decides submission, initiate and removal for one application one at a time. An upload session saved before submission commits takes part in the completeness check. An initiate that arrives while submission is in progress, or after it commits, receives `409` ([initiate-status.md](initiate-status.md)). Removal follows [File removal during submission](#file-removal-during-submission). **Open:** the rule for initiate and submission, for FLS1-257 and FLS1-258.
-- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID.
+- **Authentication.** Bearer JWT, as v1. GrantsUI uses its own Cognito client ID. The v2 routes accept GrantsUI's client ID only, and any other caller receives `403`. GrantsUI's client ID is refused on every v1 route. Decision of 2026-12-16 by the SFD lead developer. Enforcing this needs a change to the auth plugin ([blob.md](blob.md#common-rules)).
 - **Errors.** Error bodies use the v1 shape: `{ "statusCode", "error", "message" }` (`src/api/v1/schemas/responses.js:6-42`). Validation errors also carry `validation` (`source`, `keys`). The two retryable submission `409` responses also carry `code` (see [Status codes and errors](#status-codes-and-errors)). The SBI conflict `409` uses the response agreed for initiate: the standard message and no `code`. No message or code contains a CRN or SBI.
 - **Logs.** Logs may hold the SBI, `submissionId`, `journeyId` and file IDs. They use the ECS fields set in the [Tracing section of crm-event.md](crm-event.md#tracing): `event.reference` for the `journeyId` and `transaction.id` for the `correlationId`. The SBI is in the request path, so access logs hold it. A CRN is masked. A full CRN is never logged. File names are not logged.
 

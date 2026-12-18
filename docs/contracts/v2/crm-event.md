@@ -191,5 +191,6 @@ decision list.
 ## Related contracts
 
 - [v1 document event](../../asyncapi/v1.yaml)
+- [blob.md](blob.md#crm-and-the-v1-blob-route): why the event `url` stays on the v1 blob route.
 
 The v1 event contract and CRM's outbound event contract are unchanged.
