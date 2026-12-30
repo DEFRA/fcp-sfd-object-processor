@@ -25,6 +25,17 @@ A `401` means authentication failed and retains the existing event unchanged. A 
 | [`src/api/v1/metadata/index.js`](../src/api/v1/metadata/index.js) | `GET /api/v1/metadata/sbi/{sbi}` returns documents | `document` | `read` | File UUID (`doc.file.fileId`) | `success` | `sbi` | One event per request, listing every returned document as an entity. |
 | [`src/repos/outbox.js`](../src/repos/outbox.js) | An outbox entry reaches `PERMANENT_FAILURE` after exhausting `OUTBOX_MAX_ATTEMPTS` | `document` | `failed` | File UUID (`payload.file.fileId`), falling back to the outbox entry's `ObjectId` only if the UUID is missing | `failure` | `sbi`, when known; `crn`, when valid | `details.reason` is the terminal error message; `details.attempts` records the attempt count. |
 
+## V2 upload cancellation
+
+Planned events for [cancellation](contracts/v2/cancellation.md) use `uploadId` as `entityid` and include `submissionId` in `details`. Only the request SBI appears in `accounts`. No event includes a CRN.
+
+| Trigger | Entity | Action | Status | Details |
+|---|---|---|---|---|
+| First committed cancellation | `upload` | `cancelled` | `success` | `submissionId` |
+| Refusal (`404`, `409`) or failure (`503`) | `upload` | `failed` | `failure` | `submissionId` and `reason` |
+
+A repeated `200` creates no event. A `401` or `403` uses only the existing request authentication audit. Cancellation creates no CRM event.
+
 ## Accounts
 
 Per-upload events (`created`, both callback `failed` reasons, blob `read`, and outbox terminal `failed`) include `accounts.sbi` when known and `accounts.crn` when valid. The CRN comes from upload metadata and identifies the customer who made the upload. On a blob `read` event it is still the uploader's CRN, not the reader's. Agents do not upload.

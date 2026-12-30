@@ -2,7 +2,7 @@
   "info": {
     "title": "FCP SFD Object Processor API v2 (DRAFT)",
     "version": "2.0.0-draft",
-    "description": "DRAFT for FLS1-262, part of FLS1-255. Hand-written for contract review; not approved and not evidence of deployed endpoints. Replace this file with the generated specification after FLS1-246 and FLS1-247 implement the endpoints and update scripts/generate-openapi.js to split v1 and v2 without changing v1.json. Based on docs/contracts/v2/ on main at 6e3a2fb, blob.md in PR #343 at 99a3903, and the README's SFD decisions of 2026-12-16. Approval and open questions go only through FLS1-261. SFD authenticates the calling system; GrantsUI checks the person's permissions and supplies the signed-in user's CRN. Logs may hold SBI and file IDs; every CRN must be masked or omitted. File names, full event payloads and presigned URLs must not be logged. Each contract file states what audit accounts hold for its events. All examples use synthetic identifiers. Operation IDs follow the hapi-swagger pattern built from each path, and tags follow the v1 route tags; both change if a path changes.",
+    "description": "DRAFT for FLS1-262, part of FLS1-255. Hand-written for contract review; not approved and not evidence of deployed endpoints. Replace this file with the generated specification after FLS1-246 and FLS1-247 implement the endpoints and update scripts/generate-openapi.js to split v1 and v2 without changing v1.json. Based on docs/contracts/v2/ including cancellation under FLS1-261. Approval and open questions go only through FLS1-261. SFD authenticates the calling system; GrantsUI checks the person's permissions and supplies the signed-in user's CRN. Logs may hold SBI and file IDs; every CRN must be masked or omitted. File names, full event payloads and presigned URLs must not be logged. Each contract file states what audit accounts hold for its events. All examples use synthetic identifiers. Operation IDs follow the hapi-swagger pattern built from each path, and tags follow the v1 route tags; both change if a path changes.",
     "contact": {
       "name": "SFD Devs",
       "url": "https://github.com/orgs/DEFRA/teams/fcp-sfd-devs"
@@ -33,7 +33,7 @@
   "tags": [
     {
       "name": "uploader",
-      "description": "Initiate uploads and read their status."
+      "description": "Initiate uploads, read status and cancel unused sessions."
     },
     {
       "name": "submissions",
@@ -52,21 +52,22 @@
   "openapi": "3.0.0",
   "x-contract-status": "draft",
   "x-contract-sources": [
-    "docs/contracts/v2/README.md: decisions recorded on 2026-12-16, consistency check of 2026-12-17",
-    "docs/contracts/v2/initiate-status.md (FLS1-257): main at 6e3a2fb",
-    "docs/contracts/v2/submission.md (FLS1-258): main at 6e3a2fb",
+    "docs/contracts/v2/README.md: contract index and decisions",
+    "docs/contracts/v2/initiate-status.md (FLS1-257)",
+    "docs/contracts/v2/submission.md (FLS1-258)",
+    "docs/contracts/v2/cancellation.md (FLS1-261)",
     "docs/contracts/v2/removal.md (FLS1-259): main at 6e3a2fb",
     "docs/contracts/v2/blob.md (FLS1-262): PR #343 at 99a3903, in review",
     "docs/contracts/v2/crm-event.md (FLS1-260): CRM events are specified separately in docs/asyncapi/v2.yaml"
   ],
   "x-open-items": [
     "GrantsUI and CRM support approval is pending through FLS1-261.",
-    "Required document type and configured values, initiate deduplication, and cancellation of unused upload sessions remain open.",
+    "Required document type and configured values and initiate deduplication remain open.",
     "Status, submission and read paths, removal status stages, and submission response/error details remain open.",
     "Auth failure audit on the read route: naming the document entity, as on the v1 blob route, is proposed and open (blob.md).",
     "Whether CRM moves to the v2 read route is open (blob.md). Assumed not: CRM keeps GET /api/v1/blob/{fileId}.",
     "C22: a removal-pending file stays in the status form, but reading it returns 404. GrantsUI omits the link. Open until GrantsUI confirms in V2 Questions.",
-    "Late callback status and retention, and audit events for initiate, refused submissions and a file becoming held, remain undefined. This draft invents no endpoints or events for them."
+    "Audit events for initiate, refused submissions and a file becoming held, remain undefined. This draft invents no endpoints or events for them."
   ],
   "components": {
     "securitySchemes": {
@@ -238,6 +239,15 @@
               "REMOVAL_IN_PROGRESS",
               "UPLOADS_INCOMPLETE"
             ]
+          },
+          "incompleteUploadIds": {
+            "type": "array",
+            "description": "All incomplete, non-cancelled sessions for the matched SBI and submission at the time of the check. This permits recovery of an uploadId after an initiate timeout. Active uploads may also be listed.",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/UuidV4"
+            }
           }
         },
         "required": [
@@ -245,6 +255,34 @@
           "error",
           "message",
           "code"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "code": {
+                "enum": [
+                  "UPLOADS_INCOMPLETE"
+                ]
+              }
+            },
+            "required": [
+              "incompleteUploadIds"
+            ]
+          },
+          {
+            "properties": {
+              "code": {
+                "enum": [
+                  "REMOVAL_IN_PROGRESS"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "incompleteUploadIds"
+              ]
+            }
+          }
         ]
       },
       "InitiatePayload": {
@@ -353,7 +391,8 @@
               "failure",
               "held",
               "removed",
-              "success"
+              "success",
+              "cancelled"
             ]
           },
           "stage": {
@@ -368,7 +407,8 @@
               "removed",
               "accepted",
               "published",
-              "delivery-failed"
+              "delivery-failed",
+              "cancelled"
             ]
           },
           "errors": {
@@ -389,7 +429,7 @@
                 "errorType"
               ]
             },
-            "description": "null for held, removal-pending, removed, accepted and published. delivery-failed carries exactly one {field: delivery, errorType: permanent-failure} entry."
+            "description": "null for held, removal-pending, removed, cancelled, accepted and published. delivery-failed carries exactly one {field: delivery, errorType: permanent-failure} entry."
           },
           "form": {
             "$ref": "#/components/schemas/CdpStatusForm"
@@ -478,6 +518,34 @@
                   "accepted",
                   "published"
                 ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "uploadStatus": {
+                "enum": [
+                  "cancelled"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "cancelled"
+                ]
+              },
+              "form": {
+                "type": "object",
+                "maxProperties": 0
+              },
+              "errors": {
+                "type": "array",
+                "nullable": true,
+                "enum": [
+                  null
+                ],
+                "items": {
+                  "type": "object"
+                }
               }
             }
           }
@@ -600,6 +668,36 @@
             },
             "required": [
               "url"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CancellationResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "submissionId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "uploadId": {
+                "$ref": "#/components/schemas/UuidV4"
+              },
+              "cancelled": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "submissionId",
+              "uploadId",
+              "cancelled"
             ]
           }
         },
@@ -832,7 +930,7 @@
         ],
         "summary": "Read upload status (draft)",
         "operationId": "getApiV2SbiSbiSubmissionsSubmissionidUploadsUploadidStatus",
-        "description": "Source: docs/contracts/v2/initiate-status.md. The SBI-scoped path and removal stages remain open. No request body. A failure to read the saved session returns 503 and CDP Uploader is not called. SFD matches the saved session's SBI and submissionId before calling CDP Uploader; unknown or mismatched sessions return the same 404. Scope mismatch logs upload_status_scope_mismatch and increments a metric, with no CRN and no audit event. Before submission: after a clean saved callback and with no rejected files, removal-pending takes priority over held; removed means every file was deleted, not an empty session. Deleted files are excluded from form; pending removals remain. Form entries carry fileId in every stage, as v1; removal answers 404 until the file is held. After submission, deleted files are excluded and the worst remaining file decides: delivery-failed, then accepted, then published. An all-deleted upload stays removed even if other uploads are submitted. Published means SNS accepted every remaining event, not that CRM created a case. No accepted/published/delivery-failed stage occurs before submission, and a released file never returns to held.",
+        "description": "Source: docs/contracts/v2/initiate-status.md. The SBI-scoped path and removal stages remain open. No request body. A failure to read the saved session returns 503 and CDP Uploader is not called. SFD matches the saved session's SBI and submissionId before calling CDP Uploader; unknown or mismatched sessions return the same 404. Scope mismatch logs upload_status_scope_mismatch and increments a metric, with no CRN and no audit event. For a matching cancelled session, return cancelled with empty form, null errors and mapped initiate metadata without calling CDP Uploader, even after submission or a late callback. For other sessions before submission: after a clean saved callback and with no rejected files, removal-pending takes priority over held; removed means every file was deleted, not an empty session. Deleted files are excluded from form; pending removals remain. Form entries carry fileId in every stage, as v1; removal answers 404 until the file is held. After submission, deleted files are excluded and the worst remaining file decides: delivery-failed, then accepted, then published. An all-deleted upload stays removed even if other uploads are submitted. Published means SNS accepted every remaining event, not that CRM created a case. No accepted/published/delivery-failed stage occurs before submission, and a released file never returns to held.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Sbi"
@@ -846,7 +944,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Status returned, including removal-pending and removed (not 404).",
+            "description": "Status returned, including cancelled, removal-pending and removed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1074,6 +1172,26 @@
                         }
                       }
                     }
+                  },
+                  "cancelled": {
+                    "value": {
+                      "data": {
+                        "uploadStatus": "cancelled",
+                        "stage": "cancelled",
+                        "errors": null,
+                        "form": {},
+                        "metadata": {
+                          "sbi": 899000001,
+                          "crn": 9990000001,
+                          "frn": 9990000002,
+                          "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                          "uosr": "800000001_submission-123",
+                          "type": "CS_Agreement_Evidence",
+                          "reference": "GRANT-2026-0001",
+                          "service": "grants-ui"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1127,6 +1245,100 @@
         }
       }
     },
+    "/api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}": {
+      "delete": {
+        "tags": [
+          "uploader"
+        ],
+        "summary": "Cancel an unused upload session before submission (draft)",
+        "operationId": "deleteApiV2SbiSbiSubmissionsSubmissionidUploadsUploadid",
+        "description": "Source: docs/contracts/v2/cancellation.md. No request body. Match the saved SBI, submissionId and uploadId first. Return 200 for an existing cancellation even after submission. Otherwise refuse submitted applications and any saved callback before querying CDP Uploader. Allow initiated or an explicit upstream 404, including expiry. Recheck saved state atomically before committing. SFD records cancellation locally and cannot revoke the upstream URL. The first commit wins. A later callback is acknowledged and triggers object cleanup without holding or releasing a file. Cancelled sessions do not block submission. Audit the first success as upload/cancelled and 404, 409 or 503 as upload/failed with details.reason. Include uploadId, submissionId and SBI only, no CRN. No repeat success audit or CRM event.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Sbi"
+          },
+          {
+            "$ref": "#/components/parameters/SubmissionId"
+          },
+          {
+            "$ref": "#/components/parameters/UploadId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancellation saved or already cancelled. Status remains cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResponse"
+                },
+                "example": {
+                  "data": {
+                    "submissionId": "550e8400-e29b-41d4-a716-446655440000",
+                    "uploadId": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
+                    "cancelled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Unknown SFD session or scope mismatch. An upstream 404 for an eligible saved session permits cancellation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "Not Found",
+                  "message": "uploadId was not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Application submitted, callback saved or CDP Uploader reports pending or ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 409,
+                  "error": "Conflict",
+                  "message": "Upload session cannot be cancelled"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database failure, timeout, connection failure or unexpected upstream response. Retry the same request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "Service Unavailable",
+                  "message": "Cancellation could not be completed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/sbi/{sbi}/submissions": {
       "post": {
         "tags": [
@@ -1134,7 +1346,7 @@
         ],
         "summary": "Submit an application's documents (draft)",
         "operationId": "postApiV2SbiSbiSubmissions",
-        "description": "Source: docs/contracts/v2/submission.md. Method, path, envelope, codes and check order remain open. SFD checks saved status records without calling CDP Uploader. Every upload must have a saved callback: held, rejected or removed is complete; an unused session still blocks submission. Pending removal blocks submission. In one atomic database operation, record submission with the submitter's CRN and fixed released list, and create one CRM outbox entry per held file. Rejected/deleted files are never released. Submission, removal and initiate are serialised per application: a file is released or deleted, never both. Checks: auth, validation, application/SBI scope, inconsistent saved SBI, already submitted, removal pending, uploads incomplete, no releasable file. A repeat returns the original file list even with a different CRN; no new outbox/audit events or CRN change. First success audits document/released per file with SBI and submitter CRN (action name open). CRM delivery is asynchronous, with correlationId=submissionId, filesInBatch=released count, and the submitter's CRN on every event. See docs/asyncapi/v2.yaml. Reopening and resubmission are out of scope.",
+        "description": "Source: docs/contracts/v2/submission.md. Method, path, envelope, codes and check order remain open. SFD checks saved status records without calling CDP Uploader. Every non-cancelled upload must have a saved callback: held, rejected or removed is complete; an unused session blocks submission until cancelled. Exclude cancelled sessions from completeness and release. Acknowledge late callbacks for cancelled sessions and arrange object cleanup without holding or releasing files. Pending removal blocks submission. In one atomic database operation, record submission with the submitter's CRN and fixed released list, and create one CRM outbox entry per held file. Rejected/deleted files are never released. Submission, cancellation, removal and initiate are serialised per application: a file is released or deleted, never both. Checks: auth, validation, application/SBI scope, inconsistent saved SBI, already submitted, removal pending, uploads incomplete, no releasable file. A repeat returns the original file list even with a different CRN; no new outbox/audit events or CRN change. First success audits document/released per file with SBI and submitter CRN (action name open). CRM delivery is asynchronous, with correlationId=submissionId, filesInBatch=released count, and the submitter's CRN on every event. See docs/asyncapi/v2.yaml. Reopening and resubmission are out of scope.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Sbi"
@@ -1228,7 +1440,7 @@
             }
           },
           "409": {
-            "description": "No files released. Inconsistent saved SBI is non-retryable and carries no code. Retry REMOVAL_IN_PROGRESS after removal returns 200, or UPLOADS_INCOMPLETE once every upload is complete.",
+            "description": "No files released. Inconsistent saved SBI is non-retryable and carries no code. Retry REMOVAL_IN_PROGRESS after removal returns 200, or UPLOADS_INCOMPLETE once every non-cancelled upload is complete. Only UPLOADS_INCOMPLETE includes incompleteUploadIds. Wait for active uploads and cancel only known unused sessions.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1262,15 +1474,20 @@
                       "statusCode": 409,
                       "error": "Conflict",
                       "message": "All uploads must be complete before submission",
-                      "code": "UPLOADS_INCOMPLETE"
-                    }
+                      "code": "UPLOADS_INCOMPLETE",
+                      "incompleteUploadIds": [
+                        "9fcaabe5-77ec-44db-8356-3a6e8dc51b13"
+                      ]
+                    },
+                    "summary": "Recover the unused session ID after a lost initiate response",
+                    "description": "The retry created another session whose document is now held. Cancel the unused session listed here, then retry submission after cancellation succeeds."
                   }
                 }
               }
             }
           },
           "422": {
-            "description": "Every upload was rejected or removed: no file can be released. No submission or CRM event is recorded.",
+            "description": "All sessions were cancelled, rejected or had all files removed: no file can be released. No submission or CRM event is recorded.",
             "content": {
               "application/json": {
                 "schema": {
