@@ -14,6 +14,7 @@ All values in this folder's examples are made up. Examples may show a full synth
 |---|---|---|---|---|
 | Initiate and status | [initiate-status.md](initiate-status.md) | [FLS1-257](https://eaflood.atlassian.net/browse/FLS1-257) | `main` ([#323](https://github.com/DEFRA/fcp-sfd-object-processor/pull/323), [#340](https://github.com/DEFRA/fcp-sfd-object-processor/pull/340), [#341](https://github.com/DEFRA/fcp-sfd-object-processor/pull/341), [#342](https://github.com/DEFRA/fcp-sfd-object-processor/pull/342), [#344](https://github.com/DEFRA/fcp-sfd-object-processor/pull/344)) | Draft merged 2026-12-15, with later changes merged 2026-12-16 and 2026-12-17. |
 | Submission | [submission.md](submission.md) | [FLS1-258](https://eaflood.atlassian.net/browse/FLS1-258) | `main` ([#334](https://github.com/DEFRA/fcp-sfd-object-processor/pull/334), [#344](https://github.com/DEFRA/fcp-sfd-object-processor/pull/344)) | Draft merged 2026-12-15, with later changes merged 2026-12-17. |
+| Cancellation | [cancellation.md](cancellation.md) | [FLS1-261](https://eaflood.atlassian.net/browse/FLS1-261) | This contract | Accepted. Implementation pending. |
 | Removal | [removal.md](removal.md) | [FLS1-259](https://eaflood.atlassian.net/browse/FLS1-259) | `main` ([#335](https://github.com/DEFRA/fcp-sfd-object-processor/pull/335)) | Draft merged 2026-12-17. |
 | Read a file (GrantsUI) | [blob.md](blob.md) | [FLS1-262](https://eaflood.atlassian.net/browse/FLS1-262) | Open pull request [#343](https://github.com/DEFRA/fcp-sfd-object-processor/pull/343). The link works once #343 merges. | In review. |
 | CRM document event | [crm-event.md](crm-event.md) | [FLS1-260](https://eaflood.atlassian.net/browse/FLS1-260) | `main` ([#331](https://github.com/DEFRA/fcp-sfd-object-processor/pull/331), [#344](https://github.com/DEFRA/fcp-sfd-object-processor/pull/344)) | Draft merged 2026-12-15, with later changes merged 2026-12-17. |
@@ -28,7 +29,7 @@ Source report: "[fcp-sfd-object-processor] FLS1-227 and FLS1-228: Deferral of su
 | [`docs/asyncapi/v2.yaml`](../../asyncapi/v2.yaml) | The v2 CRM document event, written from [crm-event.md](crm-event.md). `sourceSystem` is `grants-ui`. Valid under `@asyncapi/cli` 6.3.1 on 2026-12-16. |
 | [`docs/asyncapi/v1.yaml`](../../asyncapi/v1.yaml) | Unchanged. `grants-ui` is not added to the v1 `sourceSystem` values, because v1 does not change. Decision of 2026-12-16 by the SFD lead developer. |
 | [`docs/openapi/v1.json`](../../openapi/v1.json) | Regenerated on 2026-12-16 with `npm run generateOpenApiSpec` (`scripts/generate-openapi.js`). The only difference is the `403` description, which the generator gives as `Forbidden` from the response label (`src/api/v1/schemas/responses.js:38-42`). No v1 route changes. |
-| [`docs/openapi/v2.json`](../../openapi/v2.json) | **Draft, not approved.** Hand-written for FLS1-262 from the contract files and this README's decisions, covering initiate, status, submission, removal and reading a file. Open questions are marked in the specification. Replace it with the generated file once [FLS1-246](https://eaflood.atlassian.net/browse/FLS1-246) and [FLS1-247](https://eaflood.atlassian.net/browse/FLS1-247) build the v2 endpoints and split the generator's v1 and v2 output ([Follow-ups](#follow-ups)). |
+| [`docs/openapi/v2.json`](../../openapi/v2.json) | **Draft, not approved.** Hand-written for FLS1-262 from the contract files and this README's decisions, covering initiate, status, cancellation, submission, removal and reading a file. Open questions are marked in the specification. Replace it with the generated file once [FLS1-246](https://eaflood.atlassian.net/browse/FLS1-246) and [FLS1-247](https://eaflood.atlassian.net/browse/FLS1-247) build the v2 endpoints and split the generator's v1 and v2 output ([Follow-ups](#follow-ups)). |
 
 ## What the contract covers
 
@@ -36,6 +37,7 @@ Source report: "[fcp-sfd-object-processor] FLS1-227 and FLS1-228: Deferral of su
 |---|---|---|---|
 | Initiate an upload | [initiate-status.md](initiate-status.md#initiate) | `POST /api/v2/uploader/initiate` | Draft. `type` and its values are open. |
 | Upload status | [initiate-status.md](initiate-status.md#status) | `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}/status` | Draft. Path and removal stages open (SFD proposals of 2026-12-16). |
+| Cancel an unused session | [cancellation.md](cancellation.md) | `DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}` | Accepted. Repeats return `200`. |
 | Read a file (GrantsUI) | [blob.md](blob.md) (PR #343) | `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}/blob` | Draft in review. Path open (SFD proposal of 2026-12-16). |
 | Submit an application | [submission.md](submission.md#submit) | `POST /api/v2/sbi/{sbi}/submissions` | Draft. Method, path, response and error codes open. |
 | Remove a document | [removal.md](removal.md) | `DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}` | Draft. Path decided by SFD ([removal.md](removal.md#remove-a-file)). Caller actions for `404` on a rejected upload and for `503` open. |
@@ -43,8 +45,6 @@ Source report: "[fcp-sfd-object-processor] FLS1-227 and FLS1-228: Deferral of su
 
 Missing from the contract:
 
-- **Cancel an upload session with no file.** Proposed by SFD on 2026-12-15 ([submission.md](submission.md#what-must-be-complete)). No contract file defines it. It is defined only if GrantsUI wants it.
-- **The status of a file whose callback arrives after submission**, and how long such a file is kept ([submission.md](submission.md#scan-result-arriving-after-submission)).
 - **Holding an unmatched v2 callback.** SFD holds a file when either the saved session or the metadata echoed by CDP Uploader (`service` `grants-ui`) says v2. A callback that matches no session takes a new identifier (`resolveJourneyId`, `src/services/journey-correlation-service.js`), so a rule that reads the session alone would queue that file for CRM at once, and that cannot be undone. Source report, Option B and section 9. No contract file defines the rule. FLS1-247 builds it.
 - **Audit for initiate, for refused submissions and for a file becoming held.** No contract file defines these events ([Audit events](#audit-events)). v1 audits the callback as `document` `created` (`src/api/v1/callback/index.js`, [audit-events.md](../../audit-events.md)). The action for the v2 callback that holds a file is not decided.
 - **Retention and expiry.** The S3 lifecycle rule, requested from CDP through `cdp-tenant-config`, and a matching database expiry for applications never submitted. Source report, section 5. Deferred under FLS1-255 ([removal.md](removal.md#retention-and-holds)).
@@ -63,7 +63,7 @@ Missing from the contract:
 | Who checks | What | Where it is defined |
 |---|---|---|
 | SFD | The calling system. Every v2 route needs a bearer JWT. GrantsUI uses its own Cognito client ID. The v2 routes accept GrantsUI's Cognito client ID only. GrantsUI's client ID is refused on every v1 route. Decision of 2026-12-16 by the SFD lead developer. | Common rules of each contract file, and this README. |
-| SFD | That the request belongs to the application's SBI. The SBI saved at initiate is compared with the SBI in the path of status, submission, removal and reading a file. A mismatch gets the same `404` as an unknown identifier, so the response does not reveal another business's application. | [initiate-status.md](initiate-status.md#matching-the-upload-to-the-application), [submission.md](submission.md#common-rules), [removal.md](removal.md#which-files-can-be-removed), [blob.md](blob.md#which-files-can-be-read). Status, submission and read paths open with GrantsUI. |
+| SFD | That the request belongs to the application's SBI. The SBI saved at initiate is compared with the SBI in the path of status, cancellation, submission, removal and reading a file. A mismatch gets the same `404` as an unknown identifier, so the response does not reveal another business's application. | [initiate-status.md](initiate-status.md#matching-the-upload-to-the-application), [submission.md](submission.md#common-rules), [removal.md](removal.md#which-files-can-be-removed), [blob.md](blob.md#which-files-can-be-read). Status, submission and read paths open with GrantsUI. |
 
 SFD does not check the person. It trusts GrantsUI to send the CRN of the signed in user ([submission.md](submission.md#common-rules)). Checking the person is GrantsUI's responsibility and outside this contract. Decision of 2026-12-16 by the SFD lead developer.
 
@@ -79,11 +79,13 @@ Audit events go to the shared `fcp-audit` topic, as v1 ([audit-events.md](../../
 |---|---|---|---|---|---|---|
 | A file is released by the first successful submission | `document` | `released` | File ID | `success` | SBI and the submitter's CRN | [submission.md](submission.md#audit). Action name open. |
 | GrantsUI reads a file through the v2 read route | `document` | `read` | File ID | `success` | SBI and CRN (the uploader's CRN, as v1) | [blob.md](blob.md#audit-and-logging) (PR #343) |
+| First cancellation | `upload` | `cancelled` | Upload ID | `success` | SBI only | [cancellation.md](cancellation.md#audit-and-logging) |
+| Cancellation refused (`404`, `409`) or failed (`503`) | `upload` | `failed` | Upload ID | `failure` | SBI only | [cancellation.md](cancellation.md#audit-and-logging). Include `details.reason`. |
 | A file is removed | `document` | `deleted` | File ID | `success` | SBI only | [removal.md](removal.md#audit-and-logging) |
 | A removal is refused (`404`, `409`) or fails (`503`) | `document` | `failed` | File ID | `failure` | SBI only | [removal.md](removal.md#audit-and-logging). `details.reason` names the cause. |
 | `401` or `403` on any route | as v1 | `failed` | as v1 | `failure` | none | [audit-events.md](../../audit-events.md) |
 
-No event is sent for a repeated submission, a repeated removal that returns `200`, a refused status read, or a refused file read. A refused status read logs a warning with `event.type` `upload_status_scope_mismatch`, and a refused file read under another SBI or `submissionId` logs `file_read_scope_mismatch` ([initiate-status.md](initiate-status.md#matching-the-upload-to-the-application), [blob.md](blob.md#audit-and-logging)).
+No event is sent for a repeated submission, a repeated cancellation or removal that returns `200`, a refused status read, or a refused file read. A refused status read logs a warning with `event.type` `upload_status_scope_mismatch`, and a refused file read under another SBI or `submissionId` logs `file_read_scope_mismatch` ([initiate-status.md](initiate-status.md#matching-the-upload-to-the-application), [blob.md](blob.md#audit-and-logging)).
 
 ## Logging rules
 
@@ -116,6 +118,10 @@ Each decision below was made by the SFD lead developer on 2026-12-16, except whe
 9. A released file can be read after submission. GrantsUI reads it through the v2 read route and CRM through the v1 blob route (C26).
 10. GrantsUI reads files through a v2 read route, not the v1 blob route, which does not change. v1 would issue links for removed files and does not check the SBI or `submissionId`. blob.md and the v2 read endpoint come under [FLS1-262](https://eaflood.atlassian.net/browse/FLS1-262).
 11. Reading a file answers `503` when the database or S3 fails, as removal and submission do (C25).
+
+## Upload cancellation decision (FLS1-261)
+
+GrantsUI may [cancel an unused upload](cancellation.md). [Status](initiate-status.md#status) stays `cancelled` and [submission](submission.md#what-must-be-complete) skips the session. A later callback triggers cleanup and cannot release a document. If an initiate response is lost, `409 UPLOADS_INCOMPLETE` includes `incompleteUploadIds` so GrantsUI can [recover the missing ID](submission.md#6-recovery-after-an-initiate-timeout).
 
 ## Consistency check
 
@@ -184,7 +190,6 @@ The contract files define no code. Option B of the source report needs the follo
 6. The auth plugin change that keeps GrantsUI's client ID to v2 and other callers off v2.
 7. Audit events for held, released, deleted, failed and read.
 8. The hold state and the storage expiry rule with a matching database expiry. Both are deferred and need tickets.
-9. Status and retention for a callback that arrives after submission, and the cancel session endpoint.
-10. Tests that no new log line carries a CRN (source report, section 9).
-11. External dependencies: FLS1-261 approvals from GrantsUI and CRM support, [FLS1-266](https://eaflood.atlassian.net/browse/FLS1-266) (CRM accepts `data.frn`), the Water Management CRM document types, and the CDP lifecycle rule request.
-12. Splitting `scripts/generate-openapi.js` into v1 and v2 output, then replacing the hand-written `v2.json`.
+9. Tests that no new log line carries a CRN (source report, section 9).
+10. External dependencies: FLS1-261 approvals from GrantsUI and CRM support, [FLS1-266](https://eaflood.atlassian.net/browse/FLS1-266) (CRM accepts `data.frn`), the Water Management CRM document types, and the CDP lifecycle rule request.
+11. Splitting `scripts/generate-openapi.js` into v1 and v2 output, then replacing the hand-written `v2.json`.

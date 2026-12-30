@@ -7,6 +7,7 @@ Part of the FLS1-255 contract work. This document defines the contract only; no 
 Related contracts:
 
 - [submission.md](submission.md): submission (FLS1-258).
+- [cancellation.md](cancellation.md) covers unused sessions (FLS1-261).
 - [removal.md](removal.md): removal of a document before submission (FLS1-259).
 - [crm-event.md](crm-event.md): the CRM document event sent for each released file (FLS1-260).
 - [blob.md](blob.md): reading a file through a time-limited link (FLS1-262).
@@ -74,6 +75,7 @@ Both 409 cases return the same `message` and no machine-readable code, so a clie
 - A repeat with the same `submissionId` and SBI, for an application that is not submitted, is normal: it is another upload of the same application. It returns `200` with a new `uploadId`. SFD does not deduplicate; an accidental double send creates two upload sessions. **Open**: whether GrantsUI needs deduplication.
 - A repeat with a different `reference` or `crn` is accepted and stored as received (see common rules). A file's own CRN does not reach CRM.
 - An upload session is single use. A repeat never returns an earlier session.
+- GrantsUI can [cancel an unused session](cancellation.md) left by a repeated initiate. If the initiate response times out before GrantsUI receives the ID, [submission returns the missing ID](submission.md#6-recovery-after-an-initiate-timeout) in `incompleteUploadIds` on `409 UPLOADS_INCOMPLETE`. To upload again after cancellation, initiate a new session.
 - A `submissionId` that is already submitted is rejected with `409`.
 
 ### Examples
@@ -138,13 +140,15 @@ The SBI and the `submissionId` are in the path, as in submission and removal. Th
 
 A value that breaks these rules returns `400`. A path with no SBI does not match the route and returns `404`.
 
-The proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
+For active sessions, the proxying to CDP Uploader, the `form` and `metadata` fields, and the removal of the internal journey id are as v1, except that `form` leaves out deleted files ([Removed files](#removed-files)).
 
 **Open:** the removal status rules below are an SFD proposal of 2026-12-16, awaiting GrantsUI agreement through FLS1-261. They add `removal-pending` and `removed`, leave deleted files out of `form`, and exclude deleted files when deciding the upload's stage.
 
 ### Matching the upload to the application
 
 SFD reads the session it saved at initiate for the `uploadId` and compares its SBI and `submissionId` with the path. If either differs, or SFD holds no session for the `uploadId`, SFD returns `404` and does not call CDP Uploader. The `404` is the same as for an `uploadId` that CDP Uploader does not know, so it does not reveal another business's upload. The path values are a check against the saved values, not a second source of them. The check stops a wrong `uploadId` from showing another business's file names and CRN. It gives no protection against the caller, which SFD trusts.
+
+After matching scope, SFD answers a cancelled session from its saved record without calling CDP Uploader. Return `200` with `uploadStatus` and `stage` both `cancelled`, `errors: null`, `form: {}` and the usual mapped `metadata` from initiate. This remains true after submission or a late callback.
 
 A refused status read shows no data and changes nothing, so it sends no audit event. SFD logs one warning with `event.type` `upload_status_scope_mismatch`, the path SBI, the `submissionId` and the `uploadId`, and no CRN. It also increments a metric that an alert can watch. An unknown `uploadId` that CDP Uploader does not know is not a mismatch and is not counted. Decision of 2026-12-17. The read route makes the same check and logs `file_read_scope_mismatch` ([blob.md](blob.md#audit-and-logging)).
 
@@ -160,6 +164,7 @@ A refused status read shows no data and changes nothing, so it sends no audit ev
 | `failure` | `rejected-by-processor` | The callback failed validation in SFD. As v1. |
 | **`held`** | **`held`** | **New.** Every file is scanned clean and SFD has saved the callback with no failure. At least one file remains held and none is removal pending. The remaining files are waiting for submission. Other uploads of the application may prevent submission. |
 | `pending` | **`removal-pending`** | **Proposed, open.** SFD has marked at least one file of the upload for removal and has not confirmed the deletion. The file stays in `form`. Submission returns `409` `REMOVAL_IN_PROGRESS` ([submission.md](submission.md#file-removal-during-submission)). |
+| `cancelled` | `cancelled` | GrantsUI [cancelled the session](cancellation.md). It has no files to release and no longer blocks submission. |
 | **`removed`** | **`removed`** | **Proposed, open.** SFD has confirmed deletion of every file of the upload ([removal.md](removal.md)). `form` lists no file. Nothing from this upload is released. |
 | `success` | **`accepted`** | After submission. SFD holds the delivery message for every remaining file and has not yet published all of them. Deleted files are excluded. |
 | `success` | **`published`** | After submission. SFD has published the document event for every remaining file. Deleted files are excluded. |
@@ -175,7 +180,7 @@ A file moves `held` → `accepted` → `published`, or `held` → `accepted` →
 
 `delivery-failed` means the file's delivery failed permanently and `messaging.publishedAt` is not set. `errors` is `[{ "field": "delivery", "errorType": "permanent-failure" }]`. `errors` is `null` for `accepted` and `published`.
 
-One upload can hold several files and reports one stage. Deleted files take no part in this rule. An upload whose every file is deleted reports `removed` ([Removed files](#removed-files)). Otherwise the worst remaining file decides:
+For sessions other than `cancelled`, one upload can hold several files and reports one stage. Deleted files take no part in this rule. An upload whose every file is deleted reports `removed` ([Removed files](#removed-files)). Otherwise the worst remaining file decides:
 
 1. `delivery-failed` if any file failed permanently and is not published.
 2. Otherwise `accepted` if any file is not yet published.
